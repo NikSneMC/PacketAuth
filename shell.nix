@@ -1,5 +1,5 @@
 {pkgs ? import <nixpkgs> {}}: let
-  jdk = pkgs.zulu21;
+  jdk = pkgs.zulu25;
 
   packages = with pkgs; [
     jdk
@@ -16,10 +16,10 @@
     wayland
 
     # WINIT_UNIX_BACKEND=x11
-    xorg.libXcursor
-    xorg.libXrandr
-    xorg.libXi
-    xorg.libX11
+    libxcursor
+    libxrandr
+    libxi
+    libx11
   ];
 in
   with pkgs;

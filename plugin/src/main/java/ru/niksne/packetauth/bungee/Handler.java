@@ -12,6 +12,8 @@ import ru.niksne.packetauth.Channel;
 import ru.niksne.packetauth.login.LoginCheckerAction;
 import ru.niksne.packetauth.login.LoginFlow;
 import ru.niksne.packetauth.login.LoginPreparation;
+import ru.niksne.packetauth.protocol.TokenPacket;
+import ru.niksne.packetauth.protocol.TokenPacketCodec;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -22,7 +24,7 @@ public class Handler implements Listener {
     @NotNull
     private final Set<@NotNull String> verified = new HashSet<>();
     @NotNull
-    private Set<@NotNull String> outdated = new HashSet<>();
+    private final Set<@NotNull String> outdated = new HashSet<>();
 
     public Handler(
         @NotNull
@@ -44,7 +46,9 @@ public class Handler implements Listener {
             return;
         }
 
-        ProxiedPlayer player = (ProxiedPlayer) event.getSender();
+        if (!(event.getSender() instanceof ProxiedPlayer player)) {
+            return;
+        }
 
         LoginFlow.verify(
             event.getData(),
@@ -82,7 +86,7 @@ public class Handler implements Listener {
                             case LoginCheckerAction.Kick verdict ->
                                 player.disconnect(new TextComponent(ChatColor.translateAlternateColorCodes('&', verdict.reason())));
                             case LoginCheckerAction.SendToken verdict ->
-                                player.sendData(Channel.s2c, verdict.token().getBytes());
+                                player.sendData(Channel.s2c, TokenPacketCodec.encode(new TokenPacket(verdict.token())));
                             case LoginCheckerAction.Pass ignored -> verified.remove(playerName);
                         }
                     }

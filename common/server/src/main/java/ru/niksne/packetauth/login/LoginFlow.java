@@ -2,6 +2,9 @@ package ru.niksne.packetauth.login;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import ru.niksne.packetauth.protocol.AuthPacket;
+import ru.niksne.packetauth.protocol.AuthPacketCodec;
+import ru.niksne.packetauth.protocol.Protocol;
 import ru.niksne.packetauth.utils.MathParser;
 import ru.niksne.packetauth.storage.ManagerWrapper;
 import ru.niksne.packetauth.storage.database.DatabaseManager;
@@ -132,47 +135,57 @@ public class LoginFlow {
 
     public static void verify(
             byte[] input,
-            @NotNull
-            Set<String> outdated,
-            @NotNull
-            String name,
-            @NotNull
-            Set<String> verified
+            @NotNull Set<String> outdated,
+            @NotNull String name,
+            @NotNull Set<String> verified
     ) {
-        @NotNull
-        StorageSettings storage = ManagerWrapper.getConfigStorage().storage;
-        @Nullable
-        TokenStorage tokenStorage = ManagerWrapper.getTokenStorage();
+        AuthPacket packet;
 
-        String income = new String(input, StandardCharsets.UTF_8);
-        if (!income.contains(";")) {
-            income = "0;" + income;
+        try {
+            packet = AuthPacketCodec.decode(input);
+        } catch (IllegalArgumentException e) {
+            return;
         }
 
-        List<String> msg = new java.util.ArrayList<>(List.of(income.split(";")));
-        if (msg.size() == 1) {
-            msg.add("");
+        verify(packet, outdated, name, verified);
+    }
+
+    public static void verify(
+            @NotNull AuthPacket packet,
+            @NotNull Set<String> outdated,
+            @NotNull String name,
+            @NotNull Set<String> verified
+    ) {
+        if (packet.protocolVersion() != Protocol.VERSION) {
+            return;
         }
-        if (msg.get(0).compareTo("1.6") >= 0) {
-            outdated.remove(name);
-        }
+
+        outdated.remove(name);
+
+        StorageSettings storage =
+                ManagerWrapper.getConfigStorage().storage;
+
+        TokenStorage tokenStorage =
+                ManagerWrapper.getTokenStorage();
 
         DatabaseManager db = storage.checkStorageType();
+
         if (tokenStorage != null) {
             if (!tokenStorage.hasTokenFor(name)) {
                 return;
             }
 
-            if (msg.get(1).equals(tokenStorage.getTokenFor(name).replace(";", ""))) {
+            if (packet.token().equals(tokenStorage.getTokenFor(name))) {
                 verified.add(name);
             }
         } else if (db != null) {
             assert storage.table_name != null;
+
             if (!db.hasRecord(storage.table_name, "name", name)) {
                 return;
             }
 
-            if (msg.get(1).equals(Objects.requireNonNull(db.getToken(name)).replace(";", ""))) {
+            if (packet.token().equals(db.getToken(name))) {
                 verified.add(name);
             }
         }

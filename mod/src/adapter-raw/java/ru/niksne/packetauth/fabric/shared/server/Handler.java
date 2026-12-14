@@ -10,7 +10,9 @@ import net.minecraft.util.Identifier;
 import ru.niksne.packetauth.login.LoginCheckerAction;
 import ru.niksne.packetauth.login.LoginFlow;
 import ru.niksne.packetauth.login.LoginPreparation;
-
+import ru.niksne.packetauth.protocol.AuthPacketCodec;
+import ru.niksne.packetauth.protocol.TokenPacket;
+import ru.niksne.packetauth.protocol.TokenPacketCodec;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
@@ -26,7 +28,7 @@ final class Handler {
     Handler() {
         ServerPlayNetworking.registerGlobalReceiver(AUTH, (server, player, handler, buffer, sender) -> {
             byte[] message = new byte[buffer.readableBytes()];
-            buffer.readBytes(message);
+            buffer.readBytes(message, 0, AuthPacketCodec.MAX_PACKET_BYTES);
             server.execute(() -> LoginFlow.verify(message, outdated, player.getName().getString(), verified));
         });
 
@@ -54,7 +56,7 @@ final class Handler {
                 player.networkHandler.disconnect(Text.of(verdict.reason().replace("&", "§")));
             } else if (action instanceof LoginCheckerAction.SendToken verdict) {
                 PacketByteBuf buffer = PacketByteBufs.create();
-                buffer.writeBytes(verdict.token().getBytes(StandardCharsets.UTF_8));
+                buffer.writeBytes(TokenPacketCodec.encode(new TokenPacket(verdict.token())));
                 ServerPlayNetworking.send(player, TOKEN, buffer);
             } else {
                 verified.remove(name);

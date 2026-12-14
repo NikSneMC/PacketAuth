@@ -14,6 +14,7 @@ import ru.niksne.packetauth.fabric.adapters.mc1_20_5.payload.TokenPayload;
 import ru.niksne.packetauth.login.LoginCheckerAction;
 import ru.niksne.packetauth.login.LoginFlow;
 import ru.niksne.packetauth.login.LoginPreparation;
+import ru.niksne.packetauth.protocol.TokenPacket;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -42,7 +43,7 @@ public class Handler implements ServerPlayNetworking.PlayPayloadHandler<AuthPayl
         ServerPlayNetworking.Context context
     ) {
         LoginFlow.verify(
-            payload.token().getBytes(),
+            payload.packet(),
             outdated,
             context.player().getName().getString(),
             verified
@@ -80,7 +81,7 @@ public class Handler implements ServerPlayNetworking.PlayPayloadHandler<AuthPayl
                             case LoginCheckerAction.Kick verdict ->
                                 player.networkHandler.disconnect(Text.of(verdict.reason().replace("&", "§")));
                             case LoginCheckerAction.SendToken verdict ->
-                                ServerPlayNetworking.send(player, new TokenPayload(verdict.token()));
+                                    ServerPlayNetworking.send(player, new TokenPayload(new TokenPacket(verdict.token())));
                             case LoginCheckerAction.Pass ignored -> verified.remove(player.getName().getString());
                         }
                     }

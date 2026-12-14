@@ -12,6 +12,8 @@ import ru.niksne.packetauth.Channel;
 import ru.niksne.packetauth.login.LoginCheckerAction;
 import ru.niksne.packetauth.login.LoginFlow;
 import ru.niksne.packetauth.login.LoginPreparation;
+import ru.niksne.packetauth.protocol.TokenPacket;
+import ru.niksne.packetauth.protocol.TokenPacketCodec;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -22,14 +24,14 @@ public class Handler {
     @NotNull
     private final Set<@NotNull String> verified = new HashSet<>();
     @NotNull
-    private Set<@NotNull String> outdated = new HashSet<>();
+    private final Set<@NotNull String> outdated = new HashSet<>();
 
     Handler(
         @NotNull
         ProxyServer proxy
     ) {
-        proxy.getChannelRegistrar().register(MinecraftChannelIdentifier.create(Channel.namespace, Channel.c2s));
-        proxy.getChannelRegistrar().register(MinecraftChannelIdentifier.create(Channel.namespace, Channel.s2c));
+        proxy.getChannelRegistrar().register(MinecraftChannelIdentifier.from(Channel.c2s));
+        proxy.getChannelRegistrar().register(MinecraftChannelIdentifier.from(Channel.s2c));
     }
 
     @Subscribe
@@ -40,6 +42,9 @@ public class Handler {
         if (!event.getIdentifier().getId().equals(Channel.c2s)) {
             return;
         }
+
+        event.setResult(PluginMessageEvent.ForwardResult.handled());
+
         if (!(event.getSource() instanceof Player player)) {
             return;
         }
@@ -80,7 +85,7 @@ public class Handler {
                             case LoginCheckerAction.Kick verdict ->
                                 player.disconnect(LegacyComponentSerializer.legacyAmpersand().deserialize(verdict.reason()));
                             case LoginCheckerAction.SendToken verdict ->
-                                player.sendPluginMessage(MinecraftChannelIdentifier.from(Channel.s2c), verdict.token().getBytes());
+                                player.sendPluginMessage(MinecraftChannelIdentifier.from(Channel.s2c), TokenPacketCodec.encode(new TokenPacket(verdict.token())));
                             case LoginCheckerAction.Pass ignored -> verified.remove(playerName);
                         }
                     }

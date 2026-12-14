@@ -25,6 +25,7 @@ repositories {
 }
 
 dependencies {
+    "shade"(project(":common:protocol"))
     "shade"(project(":common:server"))
     compileOnly("org.spigotmc:spigot-api:1.20.5-R0.1-SNAPSHOT")
     compileOnly("net.md-5:bungeecord-api:1.21-R0.3")
@@ -41,18 +42,22 @@ tasks {
     }
 
     jar {
-        configurations["shade"].forEach { dep ->
-            duplicatesStrategy = DuplicatesStrategy.WARN
-            from(project.zipTree(dep)) {
-                exclude("META-INF/MANIFEST.MF", "module-info.class")
-            }
-        }
-    }
+        val shade = configurations.getByName("shade")
 
-    jar {
+        dependsOn(shade)
+        inputs.files(shade)
+
+        duplicatesStrategy = DuplicatesStrategy.WARN
+
+        from({
+            shade.map { zipTree(it) }
+        }) {
+            exclude("META-INF/MANIFEST.MF", "module-info.class")
+        }
+
         archiveBaseName.set("PacketAuth")
         archiveClassifier.set("")
         archiveAppendix.set("BukkitBungeeVelocity")
-        archiveVersion.set(String.format("%s", version))
+        archiveVersion.set(version.toString())
     }
 }

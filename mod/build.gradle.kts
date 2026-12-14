@@ -34,6 +34,7 @@ for (adapterProject in adapterProjects) {
 }
 
 dependencies {
+    shaded(project(":common:protocol"))
     shaded(project(":common:server"))
     for (adapterProject in adapterProjects) {
         remappedAdapters(project(path = adapterProject.path, configuration = "remappedAdapter"))

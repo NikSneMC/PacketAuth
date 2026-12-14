@@ -13,6 +13,8 @@ import ru.niksne.packetauth.Channel;
 import ru.niksne.packetauth.login.LoginCheckerAction;
 import ru.niksne.packetauth.login.LoginFlow;
 import ru.niksne.packetauth.login.LoginPreparation;
+import ru.niksne.packetauth.protocol.TokenPacket;
+import ru.niksne.packetauth.protocol.TokenPacketCodec;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -105,7 +107,8 @@ public class Handler implements Listener, PluginMessageListener {
 
             switch (action) {
                 case LoginCheckerAction.Kick verdict -> player.kickPlayer(ChatColor.translateAlternateColorCodes('&', verdict.reason()));
-                case LoginCheckerAction.SendToken verdict -> player.sendPluginMessage(packetAuth, Channel.s2c, verdict.token().getBytes());
+                case LoginCheckerAction.SendToken verdict -> player.sendPluginMessage(packetAuth, Channel.s2c, TokenPacketCodec.encode(new TokenPacket(verdict.token()))
+                        );
                 case LoginCheckerAction.Pass ignored -> verified.remove(player.getName());
             }
         }

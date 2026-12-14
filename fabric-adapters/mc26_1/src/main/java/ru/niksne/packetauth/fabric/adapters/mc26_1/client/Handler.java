@@ -9,6 +9,8 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.jetbrains.annotations.NotNull;
 import ru.niksne.packetauth.fabric.adapters.mc26_1.payload.AuthPayload;
 import ru.niksne.packetauth.fabric.adapters.mc26_1.payload.TokenPayload;
+import ru.niksne.packetauth.protocol.AuthPacket;
+import ru.niksne.packetauth.protocol.Protocol;
 import ru.niksne.packetauth.storage.file.StorageManager;
 import ru.niksne.packetauth.storage.file.TokenStorage;
 
@@ -37,7 +39,7 @@ public class Handler implements ClientPlayNetworking.PlayPayloadHandler<TokenPay
         ip = String.format("%s%s", ip.substring(0, ip.indexOf("/")), ip.substring(ip.indexOf(":")));
 
         StorageManager<TokenStorage> tokenStorageManager = PacketAuth.getTokenStorageManager();
-        tokenStorageManager.getStorage().saveTokenFor(ip, payload.token());
+        tokenStorageManager.getStorage().saveTokenFor(ip, payload.packet().token());
         tokenStorageManager.saveStorage();
     }
 
@@ -53,6 +55,6 @@ public class Handler implements ClientPlayNetworking.PlayPayloadHandler<TokenPay
         String ip = handler.getConnection().getRemoteAddress().toString();
         ip = String.format("%s%s", ip.substring(0, ip.indexOf("/")), ip.substring(ip.indexOf(":")));
         String token = PacketAuth.getTokenStorage().getTokenFor(ip).replace(";", "");
-        ClientPlayNetworking.send(new AuthPayload("1.6;" + token));
+        ClientPlayNetworking.send(new AuthPayload(new AuthPacket(Protocol.VERSION, token)));
     }
 }

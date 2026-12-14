@@ -5,7 +5,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.util.Identifier;
-
+import ru.niksne.packetauth.protocol.AuthPacket;
+import ru.niksne.packetauth.protocol.AuthPacketCodec;
+import ru.niksne.packetauth.protocol.Protocol;
+import ru.niksne.packetauth.protocol.TokenPacket;
+import ru.niksne.packetauth.protocol.TokenPacketCodec;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +21,21 @@ final class Handler {
     Handler() {
         ClientPlayNetworking.registerGlobalReceiver(TOKEN, (client, handler, buffer, sender) -> {
             String address = addressKey(handler.getConnection().getAddress());
-            String token = buffer.toString(StandardCharsets.UTF_8);
+
+            if (buffer.readableBytes() > AuthPacketCodec.MAX_PACKET_BYTES) {
+                return;
+            }
+            byte[] data = new byte[buffer.readableBytes()];
+            buffer.readBytes(data);
+
+            TokenPacket packet;
+            try {
+                packet = TokenPacketCodec.decode(data);
+            } catch (IllegalArgumentException e) {
+                return;
+            }
+            String token = packet.token();
+
             client.execute(() -> {
                 var storage = PacketAuth.getTokenStorageManager();
                 storage.getStorage().saveTokenFor(address, token);
@@ -29,7 +47,7 @@ final class Handler {
             String address = addressKey(handler.getConnection().getAddress());
             String token = PacketAuth.getTokenStorage().getTokenFor(address).replace(";", "");
             PacketByteBuf buffer = PacketByteBufs.create();
-            buffer.writeBytes(("1.6;" + token).getBytes(StandardCharsets.UTF_8));
+            buffer.writeBytes(AuthPacketCodec.encode(new AuthPacket(Protocol.VERSION, token)));
             ClientPlayNetworking.send(AUTH, buffer);
         });
     }

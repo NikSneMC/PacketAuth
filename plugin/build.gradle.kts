@@ -41,6 +41,10 @@ tasks {
         }
     }
 
+    withType<JavaCompile>().configureEach {
+        options.release.set(17)
+    }
+
     jar {
         val shade = configurations.getByName("shade")
 

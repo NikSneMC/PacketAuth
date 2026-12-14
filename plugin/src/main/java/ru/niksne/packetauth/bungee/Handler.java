@@ -27,8 +27,8 @@ public class Handler implements Listener {
     private final Set<@NotNull String> outdated = new HashSet<>();
 
     public Handler(
-        @NotNull
-        PacketAuth packetAuth
+            @NotNull
+            PacketAuth packetAuth
     ) {
 
         packetAuth.getProxy().getPluginManager().registerListener(packetAuth, this);
@@ -39,8 +39,8 @@ public class Handler implements Listener {
 
     @EventHandler
     public void onPluginMessageReceived(
-        @NotNull
-        PluginMessageEvent event
+            @NotNull
+            PluginMessageEvent event
     ) {
         if (!event.getTag().equals(Channel.c2s)) {
             return;
@@ -51,47 +51,56 @@ public class Handler implements Listener {
         }
 
         LoginFlow.verify(
-            event.getData(),
-            outdated,
-            player.getName(),
-            verified
+                event.getData(),
+                outdated,
+                player.getName(),
+                verified
         );
     }
 
     @EventHandler
     public void onLogin(
-        @NotNull
-        PostLoginEvent event
+            @NotNull
+            PostLoginEvent event
     ) {
         ProxiedPlayer player = event.getPlayer();
         String playerName = player.getName();
         LoginPreparation preparation = LoginFlow.prepare(
-            outdated,
-            playerName,
-            player.getPing()
+                outdated,
+                playerName,
+                player.getPing()
         );
 
-        try (ScheduledExecutorService service = preparation.service()) {
-            service.schedule(
-                () -> {
-                    service.shutdown();
-                    if (player.isConnected()) {
-                        LoginCheckerAction action = LoginFlow.check(
+        ScheduledExecutorService service = preparation.service();
+
+        try {
+            service.schedule(() -> {
+                if (player.isConnected()) {
+                    LoginCheckerAction action = LoginFlow.check(
                             outdated,
                             playerName,
                             verified
-                        );
+                    );
 
-                        switch (action) {
-                            case LoginCheckerAction.Kick verdict ->
-                                player.disconnect(new TextComponent(ChatColor.translateAlternateColorCodes('&', verdict.reason())));
-                            case LoginCheckerAction.SendToken verdict ->
-                                player.sendData(Channel.s2c, TokenPacketCodec.encode(new TokenPacket(verdict.token())));
-                            case LoginCheckerAction.Pass ignored -> verified.remove(playerName);
-                        }
+                    if (action instanceof LoginCheckerAction.Kick verdict) {
+                        player.disconnect(
+                            new TextComponent(
+                                ChatColor.translateAlternateColorCodes('&', verdict.reason())
+                            )
+                        );
+                    } else if (action instanceof LoginCheckerAction.SendToken verdict) {
+                        player.sendData(
+                            Channel.s2c,
+                            TokenPacketCodec.encode(new TokenPacket(verdict.token()))
+                        );
+                    } else if (action instanceof LoginCheckerAction.Pass) {
+                        verified.remove(playerName);
                     }
-                    outdated.remove(playerName);
-                }, preparation.delay(), TimeUnit.MILLISECONDS
-            );
-        }   }
+                }
+                outdated.remove(playerName);
+            }, preparation.delay(), TimeUnit.MILLISECONDS);
+        } finally {
+            service.shutdown();
+        }
+    }
 }

@@ -70,28 +70,34 @@ public class Handler {
             player.getPing()
         );
 
-        try (ScheduledExecutorService service = preparation.service()) {
-            service.schedule(
-                () -> {
-                    service.shutdown();
-                    if (player.isActive()) {
-                        LoginCheckerAction action = LoginFlow.check(
-                            outdated,
-                            playerName,
-                            verified
-                        );
+        ScheduledExecutorService service = preparation.service();
 
-                        switch (action) {
-                            case LoginCheckerAction.Kick verdict ->
-                                player.disconnect(LegacyComponentSerializer.legacyAmpersand().deserialize(verdict.reason()));
-                            case LoginCheckerAction.SendToken verdict ->
-                                player.sendPluginMessage(MinecraftChannelIdentifier.from(Channel.s2c), TokenPacketCodec.encode(new TokenPacket(verdict.token())));
-                            case LoginCheckerAction.Pass ignored -> verified.remove(playerName);
-                        }
+        try {
+            service.schedule(() -> {
+                if (player.isActive()) {
+                    LoginCheckerAction action = LoginFlow.check(
+                        outdated,
+                        playerName,
+                        verified
+                    );
+
+                    if (action instanceof LoginCheckerAction.Kick verdict) {
+                        player.disconnect(
+                            LegacyComponentSerializer.legacyAmpersand().deserialize(verdict.reason())
+                        );
+                    } else if (action instanceof LoginCheckerAction.SendToken verdict) {
+                        player.sendPluginMessage(
+                            MinecraftChannelIdentifier.from(Channel.s2c),
+                            TokenPacketCodec.encode(new TokenPacket(verdict.token()))
+                        );
+                    } else if (action instanceof LoginCheckerAction.Pass) {
+                        verified.remove(playerName);
                     }
-                    outdated.remove(playerName);
-                }, preparation.delay(), TimeUnit.MILLISECONDS
-            );
+                }
+                outdated.remove(playerName);
+            }, preparation.delay(), TimeUnit.MILLISECONDS);
+        } finally {
+            service.shutdown();
         }
     }
 }

@@ -75,13 +75,12 @@ public class Handler implements Listener, PluginMessageListener {
         );
 
         if (PacketAuth.isFolia()) {
-            try (ScheduledExecutorService service = preparation.service()) {
-                service.schedule(
-                    () -> {
-                        service.shutdown();
-                        check(player);
-                    }, preparation.delay(), TimeUnit.MILLISECONDS
-                );
+            ScheduledExecutorService service = preparation.service();
+
+            try {
+                service.schedule(() -> check(player), preparation.delay(), TimeUnit.MILLISECONDS);
+            } finally {
+                service.shutdown();
             }
             return;
         }
@@ -105,11 +104,18 @@ public class Handler implements Listener, PluginMessageListener {
                 verified
             );
 
-            switch (action) {
-                case LoginCheckerAction.Kick verdict -> player.kickPlayer(ChatColor.translateAlternateColorCodes('&', verdict.reason()));
-                case LoginCheckerAction.SendToken verdict -> player.sendPluginMessage(packetAuth, Channel.s2c, TokenPacketCodec.encode(new TokenPacket(verdict.token()))
-                        );
-                case LoginCheckerAction.Pass ignored -> verified.remove(player.getName());
+            if (action instanceof LoginCheckerAction.Kick verdict) {
+                player.kickPlayer(
+                    ChatColor.translateAlternateColorCodes('&', verdict.reason())
+                );
+            } else if (action instanceof LoginCheckerAction.SendToken verdict) {
+                player.sendPluginMessage(
+                    packetAuth,
+                    Channel.s2c,
+                    TokenPacketCodec.encode(new TokenPacket(verdict.token()))
+                );
+            } else if (action instanceof LoginCheckerAction.Pass) {
+                verified.remove(player.getName());
             }
         }
         outdated.remove(player.getName());

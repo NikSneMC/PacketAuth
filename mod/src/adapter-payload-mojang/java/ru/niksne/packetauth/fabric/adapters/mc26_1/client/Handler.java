@@ -54,7 +54,7 @@ public class Handler implements ClientPlayNetworking.PlayPayloadHandler<TokenPay
     ) {
         String ip = handler.getConnection().getRemoteAddress().toString();
         ip = String.format("%s%s", ip.substring(0, ip.indexOf("/")), ip.substring(ip.indexOf(":")));
-        String token = PacketAuth.getTokenStorage().getTokenFor(ip).replace(";", "");
+        String token = PacketAuth.getTokenStorage().getTokenFor(ip);
         ClientPlayNetworking.send(new AuthPayload(new AuthPacket(Protocol.VERSION, token)));
     }
 }

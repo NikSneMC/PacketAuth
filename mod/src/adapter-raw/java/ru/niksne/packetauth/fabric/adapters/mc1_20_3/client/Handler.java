@@ -45,7 +45,7 @@ final class Handler {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             String address = addressKey(handler.getConnection().getAddress());
-            String token = PacketAuth.getTokenStorage().getTokenFor(address).replace(";", "");
+            String token = PacketAuth.getTokenStorage().getTokenFor(address);
             PacketByteBuf buffer = PacketByteBufs.create();
             buffer.writeBytes(AuthPacketCodec.encode(new AuthPacket(Protocol.VERSION, token)));
             ClientPlayNetworking.send(AUTH, buffer);

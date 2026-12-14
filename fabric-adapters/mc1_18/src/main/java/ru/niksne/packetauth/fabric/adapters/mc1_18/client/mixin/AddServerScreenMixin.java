@@ -44,7 +44,7 @@ public abstract class AddServerScreenMixin extends Screen {
         this.packetAuth$tokenField.setMaxLength(4096);
         String ip = this.server.address;
         if (!ip.contains(":")) ip += ":25565";
-        this.packetAuth$tokenField.setText(PacketAuth.getTokenStorage().getTokenFor(ip).replace(";", ""));
+        this.packetAuth$tokenField.setText(PacketAuth.getTokenStorage().getTokenFor(ip));
         this.addSelectableChild(this.packetAuth$tokenField);
 
         for (Element element : this.children()) {
@@ -74,7 +74,7 @@ public abstract class AddServerScreenMixin extends Screen {
     private void packetAuth$save(CallbackInfo ci) {
         String ip = this.server.address;
         if (!ip.contains(":")) ip += ":25565";
-        PacketAuth.getTokenStorage().saveTokenFor(ip, this.packetAuth$tokenField.getText().replace(";", ""));
+        PacketAuth.getTokenStorage().saveTokenFor(ip, this.packetAuth$tokenField.getText());
         PacketAuth.getTokenStorageManager().saveStorage();
     }
 

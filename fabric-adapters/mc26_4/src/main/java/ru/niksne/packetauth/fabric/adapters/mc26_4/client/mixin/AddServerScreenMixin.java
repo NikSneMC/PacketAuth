@@ -60,7 +60,6 @@ public abstract class AddServerScreenMixin extends Screen {
         this.packetAuth$tokenField.setValue(
                 PacketAuth.getTokenStorage()
                         .getTokenFor(ip)
-                        .replace(";", "")
         );
 
         this.addRenderableWidget(this.packetAuth$tokenField);
@@ -104,7 +103,7 @@ public abstract class AddServerScreenMixin extends Screen {
 
         PacketAuth.getTokenStorage().saveTokenFor(
                 ip,
-                this.packetAuth$tokenField.getValue().replace(";", "")
+                this.packetAuth$tokenField.getValue()
         );
 
         PacketAuth.getTokenStorageManager().saveStorage();

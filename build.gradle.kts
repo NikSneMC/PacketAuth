@@ -78,12 +78,12 @@ configure(adapterProjects) {
         )
     }
 
-    val sharedSources = buildList {
-        add("adapter-raw" to "mc1_20_3")
-        if (usesPayloads) {
-            add(if (obfuscated) "adapter-payload-yarn" to "mc1_20_5" else "adapter-payload-mojang" to "mc26_1")
-        }
+    val networkingSources = when {
+        !usesPayloads -> "adapter-raw" to "mc1_20_3"
+        obfuscated -> "adapter-payload-yarn" to "mc1_20_5"
+        else -> "adapter-payload-mojang" to "mc26_1"
     }
+    val sharedSources = listOf("adapter-common" to "mc1_20_3", networkingSources)
     val (directSources, copiedSources) = sharedSources.partition { (_, owner) -> owner == name }
     val reusedAdapterFiles = mapOf(
         "mixinFrom" to "client/mixin/AddServerScreenMixin.java",
@@ -102,7 +102,7 @@ configure(adapterProjects) {
             inputs.file("adapter.properties")
             into(layout.buildDirectory.dir("generated/adapter/java"))
             includeEmptyDirs = false
-            fun copySources(folder: File, owner: String, select: CopySpec.(String) -> Unit) {
+            fun copySources(folder: File, owner: String, select: CopySpec.(String) -> Unit = {}) {
                 val sourcePackage = "$adapterPackagePrefix.$owner"
                 val sourcePath = sourcePackage.replace('.', '/')
                 from(folder) {
@@ -112,11 +112,7 @@ configure(adapterProjects) {
                 }
             }
             for ((folder, owner) in copiedSources) {
-                copySources(rootProject.file("mod/src/$folder/java"), owner) { sourcePath ->
-                    if (usesPayloads && folder == "adapter-raw") {
-                        exclude("$sourcePath/client/Handler.java", "$sourcePath/server/Handler.java")
-                    }
-                }
+                copySources(rootProject.file("mod/src/$folder/java"), owner)
             }
             for ((owner, path) in reusedAdapterFiles) {
                 val folder = rootProject.file("fabric-adapters/$owner/src/main/java")

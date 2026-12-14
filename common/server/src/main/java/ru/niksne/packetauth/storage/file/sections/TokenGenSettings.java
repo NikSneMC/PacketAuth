@@ -17,7 +17,7 @@ public class TokenGenSettings {
     public String generateRandomToken() {
         assert this.symbols != null && this.length != null;
 
-        String sourceString = this.symbols.replace(";", "");
+        String sourceString = this.symbols;
         StringBuilder sb = new StringBuilder();
         SecureRandom random = new SecureRandom();
 

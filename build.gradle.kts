@@ -3,7 +3,8 @@ import net.fabricmc.loom.api.fabricapi.FabricApiExtension
 import java.util.Properties
 
 plugins {
-    id("fabric-loom") apply false
+    id("net.fabricmc.fabric-loom-remap") apply false
+    id("net.fabricmc.fabric-loom") apply false
 }
 
 subprojects {
@@ -12,6 +13,11 @@ subprojects {
     val adapter = Properties().apply {
         file("adapter.properties").inputStream().use(::load)
     }
+
+    val obfuscated = adapter
+        .getProperty("obfuscated", "true")
+        .toBoolean()
+
     val minecraftVersion = adapter.getProperty("minecraft", adapter.getProperty("versions").substringBefore(','))
     val usesPayloads = adapter.getProperty("network") == "payload"
     val basePackage = "ru.niksne.packetauth.fabric.shared"
@@ -19,27 +25,59 @@ subprojects {
     val adapterPath = adapterPackage.replace('.', '/')
     val basePath = basePackage.replace('.', '/')
 
-    apply(plugin = "fabric-loom")
-    apply(plugin = "java")
+    pluginManager.apply(
+        if (obfuscated)
+            "net.fabricmc.fabric-loom-remap"
+        else
+            "net.fabricmc.fabric-loom"
+    )
+    logger.lifecycle(
+        "$path: obfuscated=$obfuscated, " +
+                "remap=${pluginManager.hasPlugin("net.fabricmc.fabric-loom-remap")}, " +
+                "noRemap=${pluginManager.hasPlugin("net.fabricmc.fabric-loom")}"
+    )
+    pluginManager.apply("java")
+
     extensions.configure<LoomGradleExtensionAPI> {
         mixin.useLegacyMixinAp.set(false)
     }
 
     val fabricApi = extensions.getByType<FabricApiExtension>()
+
+    val modConfiguration = if (obfuscated)
+        "modImplementation"
+    else
+        "implementation"
+
     dependencies {
         add("implementation", project(":common:server"))
         add("compileOnly", "org.jetbrains:annotations:24.0.0")
         add("minecraft", "com.mojang:minecraft:$minecraftVersion")
-        add("mappings", "net.fabricmc:yarn:${adapter.getProperty("yarn")}:v2")
-        add("modImplementation", "net.fabricmc:fabric-loader:${property("loader_version")}")
-        add("modImplementation", fabricApi.module("fabric-networking-api-v1", adapter.getProperty("fabricApi")))
+
+        if (obfuscated) {
+            add("mappings", "net.fabricmc:yarn:${adapter.getProperty("yarn")}:v2")
+        }
+
+        add(modConfiguration, "net.fabricmc:fabric-loader:${property("loader_version")}")
+
+        add(
+            modConfiguration,
+            fabricApi.module(
+                "fabric-networking-api-v1",
+                adapter.getProperty("fabricApi")
+            )
+        )
     }
 
     val generateSources by tasks.registering(Sync::class) {
         inputs.file("adapter.properties")
-        from(rootProject.file("mod/src/adapter-common/java"))
-        if (!usesPayloads) {
-            from(rootProject.file("mod/src/adapter-raw/java"))
+        if (obfuscated) {
+            from(rootProject.file("mod/src/adapter-obfuscated/java"))
+            if (!usesPayloads) {
+                from(rootProject.file("mod/src/adapter-raw/java"))
+            }
+        } else {
+            from(rootProject.file("mod/src/adapter-common/java"))
         }
         into(layout.buildDirectory.dir("generated/adapter/java"))
         eachFile {
@@ -53,13 +91,27 @@ subprojects {
     sourceSets.named("main") {
         java.srcDir(generateSources)
     }
+
     tasks.withType<JavaCompile>().configureEach {
-        options.release.set(if (usesPayloads) 21 else 17)
+        options.release.set(
+            when {
+                !obfuscated -> 25
+                usesPayloads -> 21
+                else -> 17
+            }
+        )
     }
 
     val remappedAdapter by configurations.creating {
         isCanBeConsumed = true
         isCanBeResolved = false
     }
-    artifacts.add(remappedAdapter.name, tasks.named("remapJar", AbstractArchiveTask::class))
+
+    artifacts.add(
+        remappedAdapter.name,
+        tasks.named(
+            if (obfuscated) "remapJar" else "jar",
+            AbstractArchiveTask::class
+        )
+    )
 }

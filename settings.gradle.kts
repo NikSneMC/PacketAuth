@@ -11,7 +11,8 @@ pluginManagement {
 
     val loom_version: String by settings
     plugins {
-        id("fabric-loom") version loom_version
+        id("net.fabricmc.fabric-loom-remap") version loom_version
+        id("net.fabricmc.fabric-loom") version loom_version
     }
 }
 

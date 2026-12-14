@@ -7,23 +7,32 @@ plugins {
     id("net.fabricmc.fabric-loom") apply false
 }
 
-subprojects {
-    if (!path.startsWith(":fabric-adapters:")) return@subprojects
+val fabricLoaderVersion = "0.16.14"
+extra["fabricLoaderVersion"] = fabricLoaderVersion
 
+val adapterProjects = project(":fabric-adapters").childProjects.values.sortedBy { it.name }
+val adapterPackages = linkedMapOf<String, String>()
+val adapterPackagePrefix = "ru.niksne.packetauth.fabric.adapters"
+
+configure(adapterProjects) {
     val adapter = Properties().apply {
         file("adapter.properties").inputStream().use(::load)
     }
+    val versions = adapter.getProperty("versions").split(',')
 
     val obfuscated = adapter
         .getProperty("obfuscated", "true")
         .toBoolean()
 
-    val minecraftVersion = adapter.getProperty("minecraft", adapter.getProperty("versions").substringBefore(','))
+    val minecraftVersion = adapter.getProperty("minecraft", versions.first())
     val usesPayloads = adapter.getProperty("network") == "payload"
-    val basePackage = "ru.niksne.packetauth.fabric.shared"
-    val adapterPackage = "ru.niksne.packetauth.fabric.adapters.$name"
+    val adapterPackage = "$adapterPackagePrefix.$name"
+    for (version in versions) {
+        check(adapterPackages.put(version, adapterPackage) == null) {
+            "Duplicate Fabric adapter for Minecraft $version"
+        }
+    }
     val adapterPath = adapterPackage.replace('.', '/')
-    val basePath = basePackage.replace('.', '/')
 
     pluginManager.apply(
         if (obfuscated)
@@ -58,7 +67,7 @@ subprojects {
             add("mappings", "net.fabricmc:yarn:${adapter.getProperty("yarn")}:v2")
         }
 
-        add(modConfiguration, "net.fabricmc:fabric-loader:${property("loader_version")}")
+        add(modConfiguration, "net.fabricmc:fabric-loader:$fabricLoaderVersion")
 
         add(
             modConfiguration,
@@ -69,24 +78,58 @@ subprojects {
         )
     }
 
-    val generateSources by tasks.registering(Sync::class) {
-        inputs.file("adapter.properties")
-        from(rootProject.file("mod/src/adapter-common/java"))
-        if (!usesPayloads) {
-            from(rootProject.file("mod/src/adapter-raw/java"))
+    val sharedSources = buildList {
+        add("adapter-raw" to "mc1_20_3")
+        if (usesPayloads) {
+            add(if (obfuscated) "adapter-payload-yarn" to "mc1_20_5" else "adapter-payload-mojang" to "mc26_1")
         }
-        into(layout.buildDirectory.dir("generated/adapter/java"))
-        eachFile {
-            path = path.replace(basePath, adapterPath)
-        }
-        includeEmptyDirs = false
-        filter { line: String ->
-            line.replace(basePackage, adapterPackage)
-        }
+    }
+    val (directSources, copiedSources) = sharedSources.partition { (_, owner) -> owner == name }
+    val reusedAdapterFiles = mapOf(
+        "mixinFrom" to "client/mixin/AddServerScreenMixin.java",
+        "latencyFrom" to "server/PlayerLatency.java"
+    ).mapNotNull { (property, path) ->
+        adapter.getProperty(property)?.let { owner -> owner to path }
     }
     val sourceSets = extensions.getByType<SourceSetContainer>()
     sourceSets.named("main") {
-        java.srcDir(generateSources)
+        for ((folder, _) in directSources) {
+            java.srcDir(rootProject.file("mod/src/$folder/java"))
+        }
+    }
+    if (copiedSources.isNotEmpty() || reusedAdapterFiles.isNotEmpty()) {
+        val generateSources by tasks.registering(Sync::class) {
+            inputs.file("adapter.properties")
+            into(layout.buildDirectory.dir("generated/adapter/java"))
+            includeEmptyDirs = false
+            fun copySources(folder: File, owner: String, select: CopySpec.(String) -> Unit) {
+                val sourcePackage = "$adapterPackagePrefix.$owner"
+                val sourcePath = sourcePackage.replace('.', '/')
+                from(folder) {
+                    select(sourcePath)
+                    eachFile { path = path.replace(sourcePath, adapterPath) }
+                    filter { line: String -> line.replace(sourcePackage, adapterPackage) }
+                }
+            }
+            for ((folder, owner) in copiedSources) {
+                copySources(rootProject.file("mod/src/$folder/java"), owner) { sourcePath ->
+                    if (usesPayloads && folder == "adapter-raw") {
+                        exclude("$sourcePath/client/Handler.java", "$sourcePath/server/Handler.java")
+                    }
+                }
+            }
+            for ((owner, path) in reusedAdapterFiles) {
+                val folder = rootProject.file("fabric-adapters/$owner/src/main/java")
+                copySources(folder, owner) { sourcePath ->
+                    val file = "$sourcePath/$path"
+                    check(folder.resolve(file).isFile) { "Adapter $name references missing source $owner/$path" }
+                    include(file)
+                }
+            }
+        }
+        sourceSets.named("main") {
+            java.srcDir(generateSources)
+        }
     }
 
     tasks.withType<JavaCompile>().configureEach {
@@ -112,3 +155,6 @@ subprojects {
         )
     )
 }
+
+extra["fabricAdapterPaths"] = adapterProjects.map { it.path }
+extra["fabricAdapterPackages"] = adapterPackages.toMap()

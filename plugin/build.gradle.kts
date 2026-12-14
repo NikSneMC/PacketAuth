@@ -2,7 +2,7 @@ plugins {
     java
 }
 
-group = property("group")!!
+group = "ru.niksne"
 version = property("mod_version")!!
 
 configurations {

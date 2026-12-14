@@ -1,11 +1,13 @@
 import groovy.json.JsonOutput
-import java.util.Properties
 
 plugins {
     java
 }
 
 version = property("mod_version")!!
+val fabricLoaderVersion: String by rootProject.extra
+val fabricAdapterPaths: List<String> by rootProject.extra
+val fabricAdapterPackages: Map<String, String> by rootProject.extra
 
 repositories {
     maven("https://maven.fabricmc.net/")
@@ -21,25 +23,13 @@ val shaded by configurations.creating {
     isCanBeConsumed = false
 }
 
-val adapterProjects = rootProject.subprojects.filter { it.file("adapter.properties").isFile }
-val adapterPackages = linkedMapOf<String, String>()
-for (adapterProject in adapterProjects) {
-    val adapter = Properties().apply {
-        adapterProject.file("adapter.properties").inputStream().use(::load)
-    }
-    val packageName = adapter.getProperty("package", "ru.niksne.packetauth.fabric.adapters.${adapterProject.name}")
-    for (version in adapter.getProperty("versions").split(',')) {
-        check(adapterPackages.put(version, packageName) == null) { "Duplicate Fabric adapter for Minecraft $version" }
-    }
-}
-
 dependencies {
     shaded(project(":common:protocol"))
     shaded(project(":common:server"))
-    for (adapterProject in adapterProjects) {
-        remappedAdapters(project(path = adapterProject.path, configuration = "remappedAdapter"))
+    for (adapterPath in fabricAdapterPaths) {
+        remappedAdapters(project(path = adapterPath, configuration = "remappedAdapter"))
     }
-    compileOnly("net.fabricmc:fabric-loader:${property("loader_version")}")
+    compileOnly("net.fabricmc:fabric-loader:$fabricLoaderVersion")
     compileOnly("net.fabricmc:sponge-mixin:0.15.5+mixin.0.8.7")
 }
 
@@ -47,19 +37,19 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(17)
 }
 
-val mixinConfigs = adapterPackages.values.distinct().associateBy { packageName ->
+val mixinConfigs = fabricAdapterPackages.values.distinct().associateBy { packageName ->
     "PacketAuth.${packageName.removePrefix("ru.niksne.packetauth.")}.mixins.json"
 }
 val adapterResources = layout.buildDirectory.dir("generated/adapter/resources")
 val generateAdapterResources by tasks.registering {
-    inputs.properties(adapterPackages)
+    inputs.properties(fabricAdapterPackages)
     outputs.dir(adapterResources)
     doLast {
         val output = adapterResources.get().asFile
         output.deleteRecursively()
         output.mkdirs()
         output.resolve("packetauth-adapters.properties").writeText(
-            adapterPackages.entries.joinToString("\n", postfix = "\n") { (version, pkg) -> "$version=$pkg" }
+            fabricAdapterPackages.entries.joinToString("\n", postfix = "\n") { (version, pkg) -> "$version=$pkg" }
         )
         for ((filename, packageName) in mixinConfigs) {
             output.resolve(filename).writeText(JsonOutput.toJson(mapOf(
@@ -77,8 +67,8 @@ val generateAdapterResources by tasks.registering {
 tasks.processResources {
     val metadata = mapOf(
         "version" to project.version,
-        "loader_version" to project.property("loader_version"),
-        "minecraft_versions" to JsonOutput.toJson(adapterPackages.keys),
+        "loader_version" to fabricLoaderVersion,
+        "minecraft_versions" to JsonOutput.toJson(fabricAdapterPackages.keys),
         "adapter_mixins" to JsonOutput.toJson(mixinConfigs.keys.map {
             mapOf("config" to it, "environment" to "client")
         })

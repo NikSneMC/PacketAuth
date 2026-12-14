@@ -1,0 +1,163 @@
+name: Build and Release
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      channel: ${{ steps.metadata.outputs.channel }}
+      fabric_versions: ${{ steps.collect.outputs.fabric_versions }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Read version
+        id: metadata
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
+          if [[ ! "$VERSION" =~ ^[0-9]+[0-9A-Za-z.+_-]*$ ]]; then
+            echo 'Invalid or missing mod_version' >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "Expected tag v$VERSION, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          case "${VERSION,,}" in
+            *alpha*) CHANNEL=alpha ;;
+            *beta*|*rc*|*pre*) CHANNEL=beta ;;
+            *) CHANNEL=release ;;
+          esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx6G
+
+      - name: Collect release files
+        id: collect
+        shell: bash
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          mkdir -p dist
+          FABRIC="PacketAuth-Fabric-$VERSION.jar"
+          PLUGIN="PacketAuth-BukkitBungeeVelocity-$VERSION.jar"
+          cp "mod/build/libs/$FABRIC" dist/
+          cp "plugin/build/libs/$PLUGIN" dist/
+
+          VERSIONS=$(unzip -p "dist/$FABRIC" packetauth-adapters.properties \
+            | cut -d= -f1 | jq -Rsc 'split("\n") | map(select(length > 0)) | unique')
+          jq -e 'length > 0' <<< "$VERSIONS" > /dev/null
+          echo "fabric_versions=$VERSIONS" >> "$GITHUB_OUTPUT"
+
+          (cd dist && sha256sum *.jar > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PacketAuth
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PacketAuth
+          path: dist
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          ARGS=()
+          if [[ "$CHANNEL" != release ]]; then
+            ARGS+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "PacketAuth $VERSION" \
+            --verify-tag --notes-from-tag "${ARGS[@]}"
+
+  modrinth:
+    name: Modrinth (${{ matrix.variant }})
+    needs: [build, release]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: Fabric
+            suffix: fabric
+            artifact: PacketAuth-Fabric
+            loaders: '["fabric"]'
+            dependencies: '[{"project_id":"P7dR8mSH","dependency_type":"required"}]'
+          - variant: Plugin
+            suffix: plugin
+            artifact: PacketAuth-BukkitBungeeVelocity
+            loaders: '["bukkit","spigot","paper","purpur","folia","bungeecord","waterfall","velocity"]'
+            dependencies: '[]'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PacketAuth
+          path: dist
+
+      - name: Read release notes
+        id: notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          DELIMITER=$(cat /proc/sys/kernel/random/uuid)
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json body --jq .body > "$RUNNER_TEMP/changelog.md"
+          {
+            echo "changelog<<$DELIMITER"
+            cat "$RUNNER_TEMP/changelog.md"
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Modrinth
+        uses: cloudnode-pro/modrinth-publish@v2
+        with:
+          token: ${{ secrets.MODRINTH_TOKEN }}
+          project: '7d6mfXL5'
+          name: PacketAuth ${{ needs.build.outputs.version }} (${{ matrix.variant }})
+          version: ${{ needs.build.outputs.version }}-${{ matrix.suffix }}
+          channel: ${{ needs.build.outputs.channel }}
+          loaders: ${{ matrix.loaders }}
+          game-versions: ${{ matrix.suffix == 'fabric' && needs.build.outputs.fabric_versions || '>=1.18.0' }}
+          files: dist/${{ matrix.artifact }}-${{ needs.build.outputs.version }}.jar
+          changelog: ${{ steps.notes.outputs.changelog }}
+          dependencies: ${{ matrix.dependencies }}

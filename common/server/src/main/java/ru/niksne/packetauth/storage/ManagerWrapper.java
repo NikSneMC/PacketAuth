@@ -2,7 +2,6 @@ package ru.niksne.packetauth.storage;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import ru.niksne.packetauth.utils.Utils;
 import ru.niksne.packetauth.storage.database.DatabaseManager;
 import ru.niksne.packetauth.storage.file.ConfigStorage;
 import ru.niksne.packetauth.storage.file.DisabledTokenStorage;
@@ -27,12 +26,13 @@ public class ManagerWrapper {
     ) {
         configStorageManager = new StorageManager<>(ConfigStorage.class, dataFolder, "config");
 
-        databaseManager = Utils.checkStorageType(configStorageManager.getStorage().storage);
+        ConfigStorage config = configStorageManager.getStorage();
+        databaseManager = config.storage.checkStorageType();
 
         if (databaseManager == null) {
             tokenStorageManager = new StorageManager<>(TokenStorage.class, dataFolder, "tokens");
         }
-        if (Utils.checkTokenDisabling(configStorageManager.getStorage(), databaseManager)) {
+        if (config.checkTokenDisabling(databaseManager)) {
             disabledTokenStorageManager = new StorageManager<>(DisabledTokenStorage.class, dataFolder, "disabled_tokens");
         }
     }

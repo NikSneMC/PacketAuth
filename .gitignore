@@ -1,9 +1,14 @@
-/!templates/
+.direnv
 .gradle/
 .idea/
+.project
+.settings
+bin/
 build/
 run/
+/!templates/
+*.classpath
+*.factorypath
 *.log
 desktop.ini
 
-.direnv

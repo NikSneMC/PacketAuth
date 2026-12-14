@@ -16,3 +16,8 @@ pluginManagement {
 }
 
 include("common:server", "plugin", "mod")
+
+file("fabric-adapters").listFiles().orEmpty()
+    .filter { it.resolve("adapter.properties").isFile }
+    .sortedBy { it.name }
+    .forEach { include("fabric-adapters:${it.name}") }

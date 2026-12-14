@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "id": "packetauth",
   "version": "${version}",
-
   "name": "Packet Auth",
   "description": "Authorization system for servers without online mode",
   "authors": [
@@ -14,30 +13,22 @@
     "issues": "https://github.com/NikSneMC/PacketAuth/issues",
     "homepage": "https://niksne.ru"
   },
-
   "license": "All-Rights-Reserved",
   "icon": "assets/packetauth/icon.png",
-
   "environment": "*",
   "entrypoints": {
     "client": [
-      "ru.niksne.packetauth.fabric.client.PacketAuth"
-
+      "ru.niksne.packetauth.fabric.bootstrap.ClientBootstrap"
     ],
     "server": [
-      "ru.niksne.packetauth.fabric.server.PacketAuth"
+      "ru.niksne.packetauth.fabric.bootstrap.ServerBootstrap"
     ]
   },
-  "mixins": [
-    {
-      "config": "PacketAuth.mixins.json",
-      "environment": "client"
-    }
-  ],
+  "mixins": ${adapter_mixins},
   "depends": {
     "fabricloader": ">=${loader_version}",
-    "fabric-api": "*",
-    "minecraft": ">=${minecraft_version} <=${max_minecraft_version}",
+    "fabric-networking-api-v1": "*",
+    "minecraft": ${minecraft_versions},
     "java": ">=17"
   },
   "suggests": {
@@ -55,4 +46,3 @@
     }
   }
 }
- 

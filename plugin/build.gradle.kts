@@ -50,11 +50,9 @@ tasks {
     }
 
     jar {
-        val minecraft_version: String by project
-
         archiveBaseName.set("PacketAuth")
         archiveClassifier.set("")
         archiveAppendix.set("BukkitBungeeVelocity")
-        archiveVersion.set(String.format("%s_%s+", version, minecraft_version))
+        archiveVersion.set(String.format("%s", version))
     }
 }

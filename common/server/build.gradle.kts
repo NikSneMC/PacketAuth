@@ -11,3 +11,7 @@ dependencies {
 
     implementation("com.moandjiezana.toml:toml4j:0.7.2")
 }
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
+}

@@ -71,22 +71,19 @@ subprojects {
 
     val generateSources by tasks.registering(Sync::class) {
         inputs.file("adapter.properties")
-        if (obfuscated) {
-            from(rootProject.file("mod/src/adapter-obfuscated/java"))
-            if (!usesPayloads) {
-                from(rootProject.file("mod/src/adapter-raw/java"))
-            }
-        } else {
-            from(rootProject.file("mod/src/adapter-common/java"))
+        from(rootProject.file("mod/src/adapter-common/java"))
+        if (!usesPayloads) {
+            from(rootProject.file("mod/src/adapter-raw/java"))
         }
         into(layout.buildDirectory.dir("generated/adapter/java"))
         eachFile {
             path = path.replace(basePath, adapterPath)
         }
         includeEmptyDirs = false
-        filter { line: String -> line.replace(basePackage, adapterPackage) }
+        filter { line: String ->
+            line.replace(basePackage, adapterPackage)
+        }
     }
-
     val sourceSets = extensions.getByType<SourceSetContainer>()
     sourceSets.named("main") {
         java.srcDir(generateSources)

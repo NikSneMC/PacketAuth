@@ -7,7 +7,8 @@ import java.nio.charset.StandardCharsets;
 
 public final class AuthPacketCodec {
     private static final int MAX_TOKEN_BYTES = 16384;
-    public static final int MAX_PACKET_BYTES = 8 + MAX_TOKEN_BYTES;
+    public static final int MIN_PACKET_BYTES = 2 * Integer.BYTES;
+    public static final int MAX_PACKET_BYTES = MIN_PACKET_BYTES + MAX_TOKEN_BYTES;
 
 
     public static byte[] encode(
@@ -20,7 +21,7 @@ public final class AuthPacketCodec {
             throw new IllegalArgumentException("Token too long");
         }
 
-        return ByteBuffer.allocate(8 + token.length)
+        return ByteBuffer.allocate(MIN_PACKET_BYTES + token.length)
                 .putInt(packet.protocolVersion())
                 .putInt(token.length)
                 .put(token)
@@ -29,7 +30,7 @@ public final class AuthPacketCodec {
 
     @NotNull
     public static AuthPacket decode(byte[] data) {
-        if (data.length < 8 || data.length > 8 + MAX_TOKEN_BYTES) {
+        if (data.length < MIN_PACKET_BYTES || data.length > MAX_PACKET_BYTES) {
             throw new IllegalArgumentException("Invalid packet size");
         }
 

@@ -27,8 +27,13 @@ final class Handler {
 
     Handler() {
         ServerPlayNetworking.registerGlobalReceiver(AUTH, (server, player, handler, buffer, sender) -> {
-            byte[] message = new byte[buffer.readableBytes()];
-            buffer.readBytes(message, 0, AuthPacketCodec.MAX_PACKET_BYTES);
+            int size = buffer.readableBytes();
+            if (size < AuthPacketCodec.MIN_PACKET_BYTES || size > AuthPacketCodec.MAX_PACKET_BYTES) {
+                return;
+            }
+
+            byte[] message = new byte[size];
+            buffer.readBytes(message);
             server.execute(() -> LoginFlow.verify(message, outdated, player.getName().getString(), verified));
         });
 

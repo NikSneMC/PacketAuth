@@ -107,9 +107,15 @@ jobs:
           if [[ "$CHANNEL" != release ]]; then
             ARGS+=(--prerelease --latest=false)
           fi
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" \
+            | sed -E '/^-----BEGIN (SSH|PGP) SIGNATURE-----$/,$d' \
+            > "$RUNNER_TEMP/changelog.md"
+
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "PacketAuth $VERSION" \
-            --verify-tag --notes-from-tag "${ARGS[@]}"
+            --verify-tag \
+            --notes-file "$RUNNER_TEMP/changelog.md" \
+            "${ARGS[@]}"
 
   modrinth:
     name: Modrinth (${{ matrix.variant }})
@@ -120,10 +126,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: Fabric
-            suffix: fabric
+          - variant: Mod
+            suffix: mod
             artifact: PacketAuth-Fabric
-            loaders: '["fabric"]'
+            loaders: '["fabric", "quilt"]'
             dependencies: '[{"project_id":"P7dR8mSH","dependency_type":"required"}]'
           - variant: Plugin
             suffix: plugin
@@ -158,7 +164,7 @@ jobs:
           token: ${{ secrets.MODRINTH_TOKEN }}
           project: '7d6mfXL5'
           name: PacketAuth ${{ needs.build.outputs.version }} (${{ matrix.variant }})
-          version: ${{ needs.build.outputs.version }}-${{ matrix.suffix }}
+          version: ${{ needs.build.outputs.version }}_${{ matrix.suffix }}
           channel: ${{ needs.build.outputs.channel }}
           loaders: ${{ matrix.loaders }}
           game-versions: ${{ matrix.suffix == 'fabric' && needs.build.outputs.fabric_versions || '>=1.18.0' }}

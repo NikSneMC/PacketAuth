@@ -171,3 +171,45 @@ jobs:
           files: dist/${{ matrix.artifact }}-${{ needs.build.outputs.version }}.jar
           changelog: ${{ steps.notes.outputs.changelog }}
           dependencies: ${{ matrix.dependencies }}
+
+  discord:
+    name: Discord Announcement
+    needs: [build, release, modrinth]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PacketAuth
+          path: dist
+
+      - name: Read release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DELIMITER=$(cat /proc/sys/kernel/random/uuid)
+          {
+            echo "changelog<<$DELIMITER"
+            gh release view "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --json body --jq .body
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Announce release
+        uses: drtheodor/discord-webhook-upload-action@v0.4
+        with:
+          url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          username: PacketAuth
+          message: |
+            ## <@&${{ variables.DISCORD_PING_ROLE }}> ${{ needs.build.outputs.version }}
+
+            **Release channel:** ${{ needs.build.outputs.channel }}
+
+            ${{ steps.notes.outputs.changelog }}
+
+            [GitHub](<https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}>) | [Modrinth](<https://modrinth.com/project/packetauth/versions>)
+          file: |
+            dist/*.jar
+            dist/SHA256SUMS.txt

@@ -85,6 +85,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           name: PacketAuth
@@ -103,7 +108,6 @@ jobs:
             ARGS+=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
             --title "PacketAuth $VERSION" \
             --verify-tag --notes-from-tag "${ARGS[@]}"
 

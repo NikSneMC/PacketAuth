@@ -1,12 +1,12 @@
 name: PacketAuth
 version: '${version}'
 main: ru.niksne.packetauth.bukkit.PacketAuth
-api-version: 1.18
+api-version: "1.18"
 prefix: PacketAuth
 load: STARTUP
+folia-supported: true
 authors: [NikSne]
 description: Authorization system for servers without online mode
 website: https://niksne.ru
-folia-supported: true
 database: true
 

@@ -1,0 +1,14 @@
+{
+  "packetauth.client.key_load_failed": "PacketAuth не вдалося завантажити ключ клієнта. Перевірте файл config/PacketAuth/client-keys.ini.",
+  "packetauth.kick.authorization_failed": "Помилка авторизації PacketAuth. Ви не маєте дозволу на вхід із цим іменем користувача.",
+  "packetauth.kick.disabled": "§cАвтентифікацію за ключем для цього профілю вимкнено!",
+  "packetauth.kick.disabled_reason": "§cПричина: %s",
+  "packetauth.kick.disabled_with_reason": "§cАвтентифікацію за ключем для цього профілю вимкнено!\n§r§cПричина: §r§f%s",
+  "packetauth.kick.key_verification_failed": "PacketAuth не вдалося перевірити ключ. Перевірте відбиток ключа сервера.",
+  "packetauth.kick.profile_unavailable": "PacketAuth не вдалося визначити профіль Minecraft.",
+  "packetauth.kick.protocol_required": "Для цього сервера потрібна сумісна версія мода PacketAuth, наприклад %s.",
+  "packetauth.kick.server_unsupported": "PacketAuth не вдалося перевірити вхід на цій версії сервера.",
+  "packetauth.kick.timed_out": "Час очікування автентифікації PacketAuth вичерпано.",
+  "packetauth.kick.velocity_messaging_required": "Для PacketAuth потрібна підтримка повідомлень Velocity під час входу.",
+  "packetauth.kick.verification_failed": "PacketAuth не вдалося перевірити ваш вхід."
+}

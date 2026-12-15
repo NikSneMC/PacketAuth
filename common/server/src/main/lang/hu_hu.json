@@ -1,0 +1,14 @@
+{
+  "packetauth.client.key_load_failed": "A PacketAuth nem tudta betölteni a klienskulcsot. Ellenőrizd a config/PacketAuth/client-keys.ini fájlt.",
+  "packetauth.kick.authorization_failed": "A PacketAuth engedélyezése sikertelen. Ezzel a felhasználónévvel nincs jogosultságod bejelentkezni.",
+  "packetauth.kick.disabled": "§cA kulcsos hitelesítés ennél a profilnál ki van kapcsolva!",
+  "packetauth.kick.disabled_reason": "§cOk: %s",
+  "packetauth.kick.disabled_with_reason": "§cA kulcsos hitelesítés ennél a profilnál ki van kapcsolva!\n§r§cOk: §r§f%s",
+  "packetauth.kick.key_verification_failed": "A PacketAuth kulcsellenőrzése sikertelen. Ellenőrizd a szerver kulcsának ujjlenyomatát.",
+  "packetauth.kick.profile_unavailable": "A PacketAuth nem tudta azonosítani a Minecraft-profilt.",
+  "packetauth.kick.protocol_required": "Ehhez a szerverhez a PacketAuth mod kompatibilis verziója szükséges, például a(z) %s.",
+  "packetauth.kick.server_unsupported": "A PacketAuth ezen a szerververzión nem tudta ellenőrizni a bejelentkezést.",
+  "packetauth.kick.timed_out": "A PacketAuth hitelesítési ideje lejárt.",
+  "packetauth.kick.velocity_messaging_required": "A PacketAuth működéséhez szükség van a Velocity bejelentkezési üzeneteire.",
+  "packetauth.kick.verification_failed": "A PacketAuth nem tudta ellenőrizni a bejelentkezést."
+}

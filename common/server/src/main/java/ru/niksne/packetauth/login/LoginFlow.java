@@ -1,193 +1,143 @@
 package ru.niksne.packetauth.login;
 
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-import ru.niksne.packetauth.protocol.AuthPacket;
-import ru.niksne.packetauth.protocol.AuthPacketCodec;
-import ru.niksne.packetauth.protocol.Protocol;
-import ru.niksne.packetauth.utils.MathParser;
+import ru.niksne.packetauth.Channel;
+import ru.niksne.packetauth.keys.KeyFiles;
+import ru.niksne.packetauth.protocol.codec.PacketCodec.ProtocolVersionMismatch;
+import ru.niksne.packetauth.protocol.packet.ChallengePacket;
+import ru.niksne.packetauth.protocol.packet.HelloPacket;
+import ru.niksne.packetauth.protocol.KeyAuthentication;
+import ru.niksne.packetauth.protocol.packet.ProofPacket;
 import ru.niksne.packetauth.storage.ManagerWrapper;
-import ru.niksne.packetauth.storage.database.DatabaseManager;
-import ru.niksne.packetauth.storage.file.ConfigStorage;
-import ru.niksne.packetauth.storage.file.DisabledTokenStorage;
-import ru.niksne.packetauth.storage.file.StorageManager;
-import ru.niksne.packetauth.storage.file.TokenStorage;
-import ru.niksne.packetauth.storage.file.sections.StorageSettings;
+import ru.niksne.packetauth.storage.file.sections.KickSettings;
 
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.Executors;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-public class LoginFlow {
-    @NotNull
-    public static LoginPreparation prepare(
-        @NotNull
-        Set<String> outdated,
-        @NotNull
-        String name,
-        long ping
-    ) {
-        ConfigStorage configStorage = ManagerWrapper.getConfigStorage();
-
-        outdated.add(name);
-        DatabaseManager databaseManager = configStorage.storage.checkStorageType();
-        ManagerWrapper.setDatabaseManager(databaseManager);
-        long p = ping;
-        if (p <= 0) {
-            p = 1;
+public final class LoginFlow {
+    private static final Logger LOGGER = Logger.getLogger("Packet Auth");
+    private static final int MAX_QUEUED_TASKS = 256;
+    private static final ThreadPoolExecutor AUTH_WORKER = new ThreadPoolExecutor(
+        1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_QUEUED_TASKS),
+        task -> {
+            Thread thread = new Thread(task, "PacketAuth login");
+            thread.setDaemon(true);
+            return thread;
         }
-        String expression = configStorage.kick.delay.replaceAll("%ping%", String.valueOf(p));
-        long delay = new MathParser(expression).parseLong();
+    );
 
-        return new LoginPreparation(
-            Executors.newScheduledThreadPool(1),
-            delay
-        );
+    static {
+        AUTH_WORKER.allowCoreThreadTimeOut(true);
     }
 
-    @NotNull
-    public static LoginCheckerAction check(
-        @NotNull
-        Set<String> outdated,
-        @NotNull
-        String name,
-        @NotNull
-        Set<String> verified
-    ) {
-        @NotNull
-        ConfigStorage configStorage = ManagerWrapper.getConfigStorage();
-        @Nullable
-        StorageManager<TokenStorage> tokenStorageManager = ManagerWrapper.getTokenStorageManager();
-        @Nullable
-        DatabaseManager databaseManager = ManagerWrapper.getDatabaseManager();
-        @Nullable
-        DisabledTokenStorage disabledTokenStorage = ManagerWrapper.getDisabledTokenStorage();
+    private static final long TIMEOUT_SECONDS = 10;
+    private static final byte[] EMPTY = new byte[0];
 
-        if (outdated.contains(name)) {
-            String reason = configStorage.kick.outdated
-                .replaceAll("%name%", name)
-                .replaceAll("%version%", "1.6");
-            return new LoginCheckerAction.Kick(reason);
+
+    private final KeyPair host;
+    private final KickSettings kick = ManagerWrapper.getKickSettings();
+
+    public LoginFlow() {
+        try {
+            host = KeyFiles.loadOrCreateHost(ManagerWrapper.getDataFolder());
+        } catch (IOException | GeneralSecurityException e) {
+            throw new IllegalStateException("Could not load PacketAuth host identity", e);
         }
-
-        boolean tokenGenEnabled = configStorage.tokengen.enabled;
-        if (
-            tokenGenEnabled
-            && tokenStorageManager != null
-            && databaseManager == null
-            && !tokenStorageManager.getStorage().hasTokenFor(name)
-        ) {
-            String token = configStorage.tokengen.generateRandomToken();
-            tokenStorageManager.getStorage().saveTokenFor(name, token);
-            tokenStorageManager.saveStorage();
-            return new LoginCheckerAction.SendToken(token);
-        }
-
-        String storageTableName = configStorage.storage.table_name;
-        if (
-            tokenGenEnabled
-            && databaseManager != null
-            && storageTableName != null
-            && !databaseManager.hasRecord(storageTableName, "name", name)
-        ) {
-            String token = configStorage.tokengen.generateRandomToken();
-            databaseManager.saveToken(name, token);
-            return new LoginCheckerAction.SendToken(token);
-        }
-
-        if (!verified.contains(name)) {
-            String reason = configStorage.kick.message
-                .replaceAll("%name%", name);
-            return new LoginCheckerAction.Kick(reason);
-        }
-
-        boolean tokenDisablingEnabled = configStorage.checkTokenDisabling(databaseManager);
-        if (
-            tokenDisablingEnabled
-            && disabledTokenStorage != null
-            && disabledTokenStorage.isTokenDisabledFor(name)
-        ) {
-            String reason = configStorage.kick.parseMessage(
-                name,
-                disabledTokenStorage.getTokenDisablingReason(name)
-            );
-            return new LoginCheckerAction.Kick(reason);
-        }
-
-        String tokenDisablingTableName = configStorage.token_disabling.table_name;
-        if (
-            tokenDisablingEnabled
-            && databaseManager != null
-            && tokenDisablingTableName != null
-            && databaseManager.hasRecord(tokenDisablingTableName, "name", name)
-        ) {
-            String reason = configStorage.kick.parseMessage(
-                name,
-                databaseManager.getReason(tokenDisablingTableName, name)
-            );
-            return new LoginCheckerAction.Kick(reason);
-        }
-
-        return new LoginCheckerAction.Pass();
     }
 
-    public static void verify(
-            byte[] input,
-            @NotNull Set<String> outdated,
-            @NotNull String name,
-            @NotNull Set<String> verified
-    ) {
-        AuthPacket packet;
+    public CompletableFuture<LoginCheckerAction> authenticate(String profileName, Query query) {
+        return authenticate(profileName, query, AUTH_WORKER);
+    }
+
+    public CompletableFuture<LoginCheckerAction> authenticate(String profileName, Query query, Executor challengeExecutor) {
+        var verdict = new CompletableFuture<LoginCheckerAction>();
+        verdict.completeOnTimeout(new LoginCheckerAction.Kick(kick.timedOut()),
+            TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         try {
-            packet = AuthPacketCodec.decode(input);
-        } catch (IllegalArgumentException e) {
-            return;
+            exchange(profileName, query, verdict, challengeExecutor).whenComplete((action, failure) -> {
+                if (failure == null) {
+                    verdict.complete(action);
+                } else {
+                    verdict.complete(failureVerdict(failure));
+                }
+            });
+        } catch (RuntimeException e) {
+            verdict.complete(failureVerdict(e));
         }
-
-        verify(packet, outdated, name, verified);
+        return verdict;
     }
 
-    public static void verify(
-            @NotNull AuthPacket packet,
-            @NotNull Set<String> outdated,
-            @NotNull String name,
-            @NotNull Set<String> verified
-    ) {
-        if (packet.protocolVersion() != Protocol.VERSION) {
-            return;
+    private CompletableFuture<LoginCheckerAction> exchange(String profileName, Query query,
+                                                            CompletableFuture<LoginCheckerAction> verdict,
+                                                            Executor challengeExecutor) {
+        return query.send(Channel.hello, EMPTY).thenComposeAsync(response -> {
+            if (verdict.isDone()) {
+                return verdict;
+            }
+            if (response == null) {
+                return CompletableFuture.completedFuture(new LoginCheckerAction.Kick(kick.protocolRequired()));
+            }
+            HelloPacket hello = HelloPacket.CODEC.decode(response);
+            ChallengePacket challenge = KeyAuthentication.challenge(host, hello);
+            return query.send(Channel.challenge, ChallengePacket.CODEC.encode(challenge)).thenApplyAsync(proof -> {
+                if (proof == null || !KeyAuthentication.verifyProof(hello, challenge, ProofPacket.CODEC.decode(proof))) {
+                    return new LoginCheckerAction.Kick(kick.keyVerificationFailed());
+                }
+                try {
+                    return check(profileName, hello.publicKey());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }, AUTH_WORKER);
+        }, challengeExecutor);
+    }
+
+    private LoginCheckerAction failureVerdict(Throwable failure) {
+        Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+        if (cause instanceof ProtocolVersionMismatch) {
+            return new LoginCheckerAction.Kick(kick.protocolRequired());
+        }
+        if (!(cause instanceof IllegalArgumentException || cause instanceof RejectedExecutionException)) {
+            LOGGER.log(Level.WARNING, "Could not complete PacketAuth login verification", cause);
+        }
+        return new LoginCheckerAction.Kick(kick.verificationFailed());
+    }
+
+    @FunctionalInterface
+    public interface Query {
+        CompletableFuture<byte[]> send(String channel, byte[] payload);
+    }
+
+    private LoginCheckerAction check(String name, String publicKey) throws IOException {
+        var config = ManagerWrapper.getConfigStorage();
+        var keys = ManagerWrapper.getKeyRegistry();
+        if (config.profile_blocking.enabled) {
+            String reason = keys.blockReason(name);
+            if (reason != null) {
+                return new LoginCheckerAction.Kick(kick.blockedProfile(name, reason));
+            }
         }
 
-        outdated.remove(name);
-
-        StorageSettings storage =
-                ManagerWrapper.getConfigStorage().storage;
-
-        TokenStorage tokenStorage =
-                ManagerWrapper.getTokenStorage();
-
-        DatabaseManager db = storage.checkStorageType();
-
-        if (tokenStorage != null) {
-            if (!tokenStorage.hasTokenFor(name)) {
-                return;
-            }
-
-            if (packet.token().equals(tokenStorage.getTokenFor(name))) {
-                verified.add(name);
-            }
-        } else if (db != null) {
-            assert storage.table_name != null;
-
-            if (!db.hasRecord(storage.table_name, "name", name)) {
-                return;
-            }
-
-            if (packet.token().equals(db.getToken(name))) {
-                verified.add(name);
-            }
+        String enrolledName = keys.profileFor(publicKey);
+        if (name.equals(enrolledName)) {
+            return new LoginCheckerAction.Pass();
         }
+        if (enrolledName == null && config.key_enrollment.first_login
+            && name.matches("[A-Za-z0-9_]{1,16}") && keys.enrollFirst(name, publicKey)) {
+            LOGGER.info(() -> "PacketAuth enrolled the first public key for " + name);
+            return new LoginCheckerAction.Pass();
+        }
+        return new LoginCheckerAction.Kick(kick.authorizationFailed());
     }
 }

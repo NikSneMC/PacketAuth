@@ -5,7 +5,6 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
-import ru.niksne.packetauth.storage.MigrateStorage;
 import ru.niksne.packetauth.storage.ManagerWrapper;
 
 import java.nio.file.Path;
@@ -24,7 +23,6 @@ public class PacketAuth {
     public void onProxyInitialization(ProxyInitializeEvent event) {
         ManagerWrapper.init(pluginFolder);
 
-        new MigrateStorage();
-        new Handler(proxy);
+        proxy.getEventManager().register(this, new Handler());
     }
 }

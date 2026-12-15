@@ -1,0 +1,14 @@
+{
+  "packetauth.client.key_load_failed": "˙config/PacketAuth/client-keys.ini ʞɔǝɥƆ ˙ʎǝʞ ʇuǝᴉlɔ ɹnoʎ pɐol ʇou plnoɔ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.authorization_failed": "˙ǝɯɐuɹǝsn sᴉɥʇ ɥʇᴉʍ uᴉ ƃol oʇ pǝzᴉɹoɥʇnɐ ʇou ǝɹɐ no⅄ ˙pǝlᴉɐɟ uoᴉʇɐzᴉɹoɥʇnɐ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.disabled": "§c¡ǝlᴉɟoɹd sᴉɥʇ ɹoɟ pǝlqɐsᴉp sᴉ uoᴉʇɐɔᴉʇuǝɥʇnɐ ʎǝꓘ",
+  "packetauth.kick.disabled_reason": "§c%s :uosɐǝᴚ",
+  "packetauth.kick.disabled_with_reason": "§c¡ǝlᴉɟoɹd sᴉɥʇ ɹoɟ pǝlqɐsᴉp sᴉ uoᴉʇɐɔᴉʇuǝɥʇnɐ ʎǝꓘ\n§r§c§r§f%s :uosɐǝᴚ",
+  "packetauth.kick.key_verification_failed": "˙ʇuᴉɹdɹǝƃuᴉɟ ɹǝʌɹǝs ɹnoʎ ʞɔǝɥƆ ˙pǝlᴉɐɟ uoᴉʇɐɔᴉɟᴉɹǝʌ ʎǝʞ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.profile_unavailable": "˙ǝlᴉɟoɹd ʇɟɐɹɔǝuᴉW ǝɥʇ ǝʌlosǝɹ ʇou plnoɔ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.protocol_required": "˙%s sɐ ɥɔns ‘poɯ ɥʇn∀ʇǝʞɔɐԀ ǝlqᴉʇɐdɯoɔ ɐ sǝɹᴉnbǝɹ ɹǝʌɹǝs sᴉɥ⊥",
+  "packetauth.kick.server_unsupported": "˙uoᴉsɹǝʌ ɹǝʌɹǝs sᴉɥʇ uo uᴉƃol sᴉɥʇ ʎɟᴉɹǝʌ ʇou plnoɔ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.timed_out": "˙ʇno pǝɯᴉʇ uoᴉʇɐɔᴉʇuǝɥʇnɐ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.velocity_messaging_required": "˙ƃuᴉƃɐssǝɯ uᴉƃol ʎʇᴉɔolǝΛ sǝɹᴉnbǝɹ ɥʇn∀ʇǝʞɔɐԀ",
+  "packetauth.kick.verification_failed": "˙uᴉƃol ɹnoʎ ʎɟᴉɹǝʌ ʇou plnoɔ ɥʇn∀ʇǝʞɔɐԀ"
+}

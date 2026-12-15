@@ -1,106 +1,57 @@
 package ru.niksne.packetauth.bungee;
 
 import net.md_5.bungee.api.ChatColor;
+import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.TextComponent;
-import net.md_5.bungee.api.connection.ProxiedPlayer;
-import net.md_5.bungee.api.event.PluginMessageEvent;
-import net.md_5.bungee.api.event.PostLoginEvent;
+import net.md_5.bungee.api.chat.TranslatableComponent;
+import net.md_5.bungee.api.event.PreLoginEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.event.EventHandler;
-import org.jetbrains.annotations.NotNull;
-import ru.niksne.packetauth.Channel;
+import ru.niksne.packetauth.login.KickMessage;
 import ru.niksne.packetauth.login.LoginCheckerAction;
 import ru.niksne.packetauth.login.LoginFlow;
-import ru.niksne.packetauth.login.LoginPreparation;
-import ru.niksne.packetauth.protocol.TokenPacket;
-import ru.niksne.packetauth.protocol.TokenPacketCodec;
+import ru.niksne.packetauth.storage.ManagerWrapper;
 
-import java.util.HashSet;
-import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+public final class Handler implements Listener {
+    private static final int MINECRAFT_1_20_2 = 764;
+    private final LoginFlow login = new LoginFlow();
+    private final PacketAuth plugin;
 
-public class Handler implements Listener {
-    @NotNull
-    private final Set<@NotNull String> verified = new HashSet<>();
-    @NotNull
-    private final Set<@NotNull String> outdated = new HashSet<>();
-
-    public Handler(
-            @NotNull
-            PacketAuth packetAuth
-    ) {
-
-        packetAuth.getProxy().getPluginManager().registerListener(packetAuth, this);
-
-        packetAuth.getProxy().registerChannel(Channel.c2s);
-        packetAuth.getProxy().registerChannel(Channel.s2c);
+    public Handler(PacketAuth plugin) {
+        this.plugin = plugin;
+        plugin.getProxy().getPluginManager().registerListener(plugin, this);
     }
 
     @EventHandler
-    public void onPluginMessageReceived(
-            @NotNull
-            PluginMessageEvent event
-    ) {
-        if (!event.getTag().equals(Channel.c2s)) {
+    public void onPreLogin(PreLoginEvent event) {
+        if (event.isCancelled()) {
             return;
         }
 
-        if (!(event.getSender() instanceof ProxiedPlayer player)) {
-            return;
-        }
-
-        LoginFlow.verify(
-                event.getData(),
-                outdated,
-                player.getName(),
-                verified
-        );
-    }
-
-    @EventHandler
-    public void onLogin(
-            @NotNull
-            PostLoginEvent event
-    ) {
-        ProxiedPlayer player = event.getPlayer();
-        String playerName = player.getName();
-        LoginPreparation preparation = LoginFlow.prepare(
-                outdated,
-                playerName,
-                player.getPing()
-        );
-
-        ScheduledExecutorService service = preparation.service();
-
-        try {
-            service.schedule(() -> {
-                if (player.isConnected()) {
-                    LoginCheckerAction action = LoginFlow.check(
-                            outdated,
-                            playerName,
-                            verified
-                    );
-
-                    if (action instanceof LoginCheckerAction.Kick verdict) {
-                        player.disconnect(
-                            new TextComponent(
-                                ChatColor.translateAlternateColorCodes('&', verdict.reason())
-                            )
-                        );
-                    } else if (action instanceof LoginCheckerAction.SendToken verdict) {
-                        player.sendData(
-                            Channel.s2c,
-                            TokenPacketCodec.encode(new TokenPacket(verdict.token()))
-                        );
-                    } else if (action instanceof LoginCheckerAction.Pass) {
-                        verified.remove(playerName);
-                    }
+        event.registerIntent(plugin);
+        var connection = event.getConnection();
+        login.authenticate(connection.getName(), connection::sendData).whenComplete((action, failure) -> {
+            try {
+                if (action instanceof LoginCheckerAction.Kick kick) {
+                    event.setCancelReason(render(kick.message(), connection.getVersion()));
+                    event.setCancelled(true);
+                } else if (failure != null) {
+                    event.setCancelReason(render(ManagerWrapper.getKickSettings().verificationFailed(),
+                        connection.getVersion()));
+                    event.setCancelled(true);
                 }
-                outdated.remove(playerName);
-            }, preparation.delay(), TimeUnit.MILLISECONDS);
-        } finally {
-            service.shutdown();
+            } finally {
+                event.completeIntent(plugin);
+            }
+        });
+    }
+
+    private static BaseComponent render(KickMessage message, int protocol) {
+        if (message.translationKey() == null || protocol < MINECRAFT_1_20_2) {
+            return new TextComponent(ChatColor.translateAlternateColorCodes('&', message.text()));
         }
+        var translated = new TranslatableComponent(message.translationKey(), message.arguments().toArray());
+        translated.setFallback(message.fallback());
+        return translated;
     }
 }

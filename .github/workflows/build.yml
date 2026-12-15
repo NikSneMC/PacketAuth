@@ -167,7 +167,7 @@ jobs:
           version: ${{ needs.build.outputs.version }}_${{ matrix.suffix }}
           channel: ${{ needs.build.outputs.channel }}
           loaders: ${{ matrix.loaders }}
-          game-versions: ${{ matrix.suffix == 'fabric' && needs.build.outputs.fabric_versions || '>=1.18.0' }}
+          game-versions: ${{ matrix.suffix == 'mod' && needs.build.outputs.fabric_versions || '>=1.18.0' }}
           files: dist/${{ matrix.artifact }}-${{ needs.build.outputs.version }}.jar
           changelog: ${{ steps.notes.outputs.changelog }}
           dependencies: ${{ matrix.dependencies }}
@@ -203,7 +203,7 @@ jobs:
           url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           username: PacketAuth
           message: |
-            ## <@&${{ variables.DISCORD_PING_ROLE }}> ${{ needs.build.outputs.version }}
+            ## <@&${{ vars.DISCORD_PING_ROLE }}> ${{ needs.build.outputs.version }}
 
             **Release channel:** ${{ needs.build.outputs.channel }}
 

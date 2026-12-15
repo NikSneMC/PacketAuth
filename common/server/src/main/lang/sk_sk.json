@@ -1,0 +1,14 @@
+{
+  "packetauth.client.key_load_failed": "PacketAuth nedokázal načítať kľúč klienta. Skontrolujte súbor config/PacketAuth/client-keys.ini.",
+  "packetauth.kick.authorization_failed": "Autorizácia PacketAuth zlyhala. Nemáte oprávnenie prihlásiť sa pod týmto používateľským menom.",
+  "packetauth.kick.disabled": "§cOverovanie kľúčom je pre tento profil vypnuté!",
+  "packetauth.kick.disabled_reason": "§cDôvod: %s",
+  "packetauth.kick.disabled_with_reason": "§cOverovanie kľúčom je pre tento profil vypnuté!\n§r§cDôvod: §r§f%s",
+  "packetauth.kick.key_verification_failed": "Overenie kľúča PacketAuth zlyhalo. Skontrolujte odtlačok kľúča servera.",
+  "packetauth.kick.profile_unavailable": "PacketAuth nedokázal zistiť profil Minecraftu.",
+  "packetauth.kick.protocol_required": "Tento server vyžaduje kompatibilnú verziu modu PacketAuth, napríklad %s.",
+  "packetauth.kick.server_unsupported": "PacketAuth nedokázal overiť prihlásenie v tejto verzii servera.",
+  "packetauth.kick.timed_out": "Vypršal časový limit overovania PacketAuth.",
+  "packetauth.kick.velocity_messaging_required": "PacketAuth vyžaduje prihlasovacie správy Velocity.",
+  "packetauth.kick.verification_failed": "PacketAuth nedokázal overiť vaše prihlásenie."
+}

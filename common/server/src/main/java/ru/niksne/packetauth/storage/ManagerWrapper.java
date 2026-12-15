@@ -1,87 +1,44 @@
 package ru.niksne.packetauth.storage;
 
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import ru.niksne.packetauth.keys.KeyRegistry;
+import ru.niksne.packetauth.keys.IniKeyRegistry;
 import ru.niksne.packetauth.storage.database.DatabaseManager;
 import ru.niksne.packetauth.storage.file.ConfigStorage;
-import ru.niksne.packetauth.storage.file.DisabledTokenStorage;
-import ru.niksne.packetauth.storage.file.StorageManager;
-import ru.niksne.packetauth.storage.file.TokenStorage;
+import ru.niksne.packetauth.storage.file.sections.KickSettings;
 
 import java.nio.file.Path;
 
-public class ManagerWrapper {
-    private static StorageManager<ConfigStorage> configStorageManager;
-    @Nullable
-    private static StorageManager<TokenStorage> tokenStorageManager;
-    @Nullable
-    private static StorageManager<DisabledTokenStorage> disabledTokenStorageManager;
+public final class ManagerWrapper {
+    private static Path configPath;
+    private static Path dataFolder;
+    private static KeyRegistry keys;
+    private static KickSettings kickSettings;
 
-    @Nullable
-    private static DatabaseManager databaseManager;
+    private ManagerWrapper() {}
 
-    public static void init(
-        @NotNull
-        Path dataFolder
-    ) {
-        configStorageManager = new StorageManager<>(ConfigStorage.class, dataFolder, "config");
-
-        ConfigStorage config = configStorageManager.getStorage();
-        databaseManager = config.storage.checkStorageType();
-
-        if (databaseManager == null) {
-            tokenStorageManager = new StorageManager<>(TokenStorage.class, dataFolder, "tokens");
-        }
-        if (config.checkTokenDisabling(databaseManager)) {
-            disabledTokenStorageManager = new StorageManager<>(DisabledTokenStorage.class, dataFolder, "disabled_tokens");
-        }
+    public static void init(Path directory) {
+        dataFolder = directory;
+        configPath = directory.resolve("config.ini");
+        ConfigStorage.createDefault(configPath);
+        ConfigStorage settings = getConfigStorage();
+        kickSettings = settings.kick;
+        keys = settings.storage.mode == StorageType.File ? new IniKeyRegistry(directory)
+            : new DatabaseManager(settings.storage, settings.profile_blocking.table_name);
     }
 
-    @NotNull
-    public static StorageManager<ConfigStorage> getConfigStorageManager() {
-        return configStorageManager;
-    }
-
-    @NotNull
     public static ConfigStorage getConfigStorage() {
-        return configStorageManager.getStorage();
+        return ConfigStorage.load(configPath);
     }
 
-    @Nullable
-    public static StorageManager<TokenStorage> getTokenStorageManager() {
-        return tokenStorageManager;
+    public static KickSettings getKickSettings() {
+        return kickSettings;
     }
 
-    @Nullable
-    public static TokenStorage getTokenStorage() {
-        if (tokenStorageManager == null) {
-            return null;
-        }
-        return tokenStorageManager.getStorage();
+    public static Path getDataFolder() {
+        return dataFolder;
     }
 
-    @Nullable
-    public static StorageManager<DisabledTokenStorage> getDisabledTokenStorageManager() {
-        return disabledTokenStorageManager;
-    }
-
-    @Nullable
-    public static DisabledTokenStorage getDisabledTokenStorage() {
-        if (disabledTokenStorageManager == null) {
-            return null;
-        }
-        return disabledTokenStorageManager.getStorage();
-    }
-
-    @Nullable
-    public static DatabaseManager getDatabaseManager() {
-        return databaseManager;
-    }
-
-    public static void setDatabaseManager(
-        @Nullable
-        DatabaseManager databaseManager
-    ) {
-        ManagerWrapper.databaseManager = databaseManager;
+    public static KeyRegistry getKeyRegistry() {
+        return keys;
     }
 }

@@ -18,6 +18,12 @@ pluginManagement {
 
 include("common:protocol", "common:server", "plugin", "mod")
 
+check(gradle.startParameter.taskNames.none {
+    it in listOf("runServer", ":runServer", "fabric-adapters:runServer", ":fabric-adapters:runServer")
+}) {
+    "Select a Fabric adapter, for example :fabric-adapters:mc26_1:runServer."
+}
+
 file("fabric-adapters").listFiles().orEmpty()
     .filter { it.resolve("adapter.properties").isFile }
     .sortedBy { it.name }

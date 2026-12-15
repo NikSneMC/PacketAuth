@@ -1,0 +1,14 @@
+{
+  "packetauth.client.key_load_failed": "PacketAuth müştəri açarını yükləyə bilmədi. config/PacketAuth/client-keys.ini faylını yoxlayın.",
+  "packetauth.kick.authorization_failed": "PacketAuth avtorizasiyası uğursuz oldu. Bu istifadəçi adı ilə daxil olmağa icazəniz yoxdur.",
+  "packetauth.kick.disabled": "§cBu profil üçün açarla autentifikasiya söndürülüb!",
+  "packetauth.kick.disabled_reason": "§cSəbəb: %s",
+  "packetauth.kick.disabled_with_reason": "§cBu profil üçün açarla autentifikasiya söndürülüb!\n§r§cSəbəb: §r§f%s",
+  "packetauth.kick.key_verification_failed": "PacketAuth açarı yoxlaya bilmədi. Server açarının barmaq izini yoxlayın.",
+  "packetauth.kick.profile_unavailable": "PacketAuth Minecraft profilini müəyyən edə bilmədi.",
+  "packetauth.kick.protocol_required": "Bu server PacketAuth modunun uyğun versiyasını tələb edir, məsələn, %s.",
+  "packetauth.kick.server_unsupported": "PacketAuth serverin bu versiyasında girişi yoxlaya bilmədi.",
+  "packetauth.kick.timed_out": "PacketAuth autentifikasiya vaxtı bitdi.",
+  "packetauth.kick.velocity_messaging_required": "PacketAuth üçün Velocity giriş mesajlaşması tələb olunur.",
+  "packetauth.kick.verification_failed": "PacketAuth girişinizi yoxlaya bilmədi."
+}

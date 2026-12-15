@@ -1,3 +1,7 @@
+import groovy.json.JsonSlurper
+import java.io.StringWriter
+import java.util.Properties
+
 plugins {
     `java-library`
 }
@@ -10,7 +14,42 @@ dependencies {
     api(project(":common:protocol"))
 
     implementation("org.jetbrains:annotations:24.0.0")
-    implementation("com.moandjiezana.toml:toml4j:0.7.2")
+    implementation("com.sshtools:jini-lib:0.6.7")
+    runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.7")
+    runtimeOnly("org.postgresql:postgresql:42.7.11")
+}
+
+val languageFiles = layout.projectDirectory.dir("src/main/lang")
+val kickTranslations = layout.buildDirectory.file("generated/translations/packetauth-kick-translations.properties")
+val generateKickTranslations by tasks.registering {
+    val sources = languageFiles.asFileTree.matching { include("*.json") }
+    inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(kickTranslations)
+    doLast {
+        val translations = Properties()
+        val prefix = "packetauth.kick."
+        for (file in sources) {
+            val entries = JsonSlurper().parse(file, "UTF-8") as Map<*, *>
+            for ((key, value) in entries) {
+                if (key !is String || !key.startsWith(prefix)) continue
+                val setting = key.removePrefix(prefix)
+                val text = (value as String).replace('§', '&')
+                val template = when (setting) {
+                    "disabled_reason" -> text.replace("%s", "%reason%")
+                    "protocol_required" -> text.replace("%s", "%mod_version%")
+                    else -> text
+                }
+                translations.setProperty("${file.nameWithoutExtension}.$setting", template)
+            }
+        }
+        val serialized = StringWriter().apply { translations.store(this, null) }.toString()
+        kickTranslations.get().asFile.writeText(serialized.lineSequence().drop(1)
+            .filter(String::isNotEmpty).sorted().joinToString("\n", postfix = "\n"))
+    }
+}
+
+tasks.processResources {
+    from(generateKickTranslations)
 }
 
 tasks.withType<JavaCompile>().configureEach {

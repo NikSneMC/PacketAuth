@@ -5,19 +5,24 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 
 public final class VersionedMixins implements IMixinConfigPlugin {
-    private boolean active;
+    private static final Properties MIXINS = Adapter.loadProperties("packetauth-mixins.properties");
+    private List<String> mixins = List.of();
 
     @Override
     public void onLoad(String mixinPackage) {
-        active = mixinPackage.equals(Adapter.current().packageName + ".client.mixin");
+        if (mixinPackage.startsWith(Adapter.current().packageName + ".")) {
+            String names = MIXINS.getProperty(mixinPackage, "");
+            mixins = names.isEmpty() ? List.of() : List.of(names.split(","));
+        }
     }
 
     @Override
     public List<String> getMixins() {
-        return active ? List.of("AddServerScreenMixin") : List.of();
+        return mixins;
     }
 
     @Override
@@ -27,7 +32,7 @@ public final class VersionedMixins implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return active;
+        return !mixins.isEmpty();
     }
 
     @Override

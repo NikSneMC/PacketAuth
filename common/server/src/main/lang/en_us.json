@@ -1,0 +1,14 @@
+{
+  "packetauth.client.key_load_failed": "PacketAuth could not load your client key. Check config/PacketAuth/client-keys.ini.",
+  "packetauth.kick.authorization_failed": "PacketAuth authorization failed. You are not authorized to log in with this username.",
+  "packetauth.kick.disabled": "§cKey authentication is disabled for this profile!",
+  "packetauth.kick.disabled_reason": "§cReason: %s",
+  "packetauth.kick.disabled_with_reason": "§cKey authentication is disabled for this profile!\n§r§cReason: §r§f%s",
+  "packetauth.kick.key_verification_failed": "PacketAuth key verification failed. Check your server fingerprint.",
+  "packetauth.kick.profile_unavailable": "PacketAuth could not resolve the Minecraft profile.",
+  "packetauth.kick.protocol_required": "This server requires a compatible PacketAuth mod, such as %s.",
+  "packetauth.kick.server_unsupported": "PacketAuth could not verify this login on this server version.",
+  "packetauth.kick.timed_out": "PacketAuth authentication timed out.",
+  "packetauth.kick.velocity_messaging_required": "PacketAuth requires Velocity login messaging.",
+  "packetauth.kick.verification_failed": "PacketAuth could not verify your login."
+}

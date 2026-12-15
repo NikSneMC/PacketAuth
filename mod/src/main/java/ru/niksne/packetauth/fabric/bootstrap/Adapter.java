@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Properties;
 
 final class Adapter {
-    private static final Properties PACKAGES = loadPackages();
+    private static final Properties PACKAGES = loadProperties("packetauth-adapters.properties");
 
     final String packageName;
 
@@ -26,14 +26,14 @@ final class Adapter {
         return new Adapter(packageName);
     }
 
-    private static Properties loadPackages() {
-        var packages = new Properties();
-        try (var resource = Objects.requireNonNull(Adapter.class.getResourceAsStream("/packetauth-adapters.properties"))) {
-            packages.load(resource);
+    static Properties loadProperties(String fileName) {
+        var properties = new Properties();
+        try (var resource = Objects.requireNonNull(Adapter.class.getResourceAsStream("/" + fileName), fileName)) {
+            properties.load(resource);
         } catch (IOException e) {
-            throw new UncheckedIOException("Could not read the PacketAuth adapter versions", e);
+            throw new UncheckedIOException("Could not read " + fileName, e);
         }
-        return packages;
+        return properties;
     }
 
     <T> T initializer(String side, Class<T> type) {

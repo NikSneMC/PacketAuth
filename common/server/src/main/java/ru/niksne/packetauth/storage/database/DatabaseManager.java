@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 public final class DatabaseManager implements KeyRegistry {
+    private static final int MAX_ENROLLMENT_ATTEMPTS = 3;
     private final Properties connectionOptions = new Properties();
     private final String jdbcUrl;
     private final String keysTable;
@@ -68,17 +69,21 @@ public final class DatabaseManager implements KeyRegistry {
         String normalized = profile.toLowerCase(Locale.ROOT);
         String sql = "INSERT INTO " + keysTable + " (public_key, profile, first_profile)"
             + " SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM " + keysTable + " WHERE LOWER(profile) = ?)";
-        try (var connection = connect(); var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, publicKey);
-            statement.setString(2, profile);
-            statement.setString(3, normalized);
-            statement.setString(4, normalized);
-            return statement.executeUpdate() == 1 || profile.equals(profileFor(publicKey));
-        } catch (SQLException e) {
-            if ("23505".equals(e.getSQLState()) || e.getErrorCode() == 1062) {
-                return profile.equals(profileFor(publicKey));
+        for (int attempt = 1; ; attempt++) {
+            try (var connection = connect(); var statement = connection.prepareStatement(sql)) {
+                statement.setString(1, publicKey);
+                statement.setString(2, profile);
+                statement.setString(3, normalized);
+                statement.setString(4, normalized);
+                return statement.executeUpdate() == 1 || profile.equals(profileFor(publicKey));
+            } catch (SQLException e) {
+                if ("23505".equals(e.getSQLState()) || e.getErrorCode() == 1062) {
+                    return profile.equals(profileFor(publicKey));
+                }
+                if (!"40001".equals(e.getSQLState()) || attempt == MAX_ENROLLMENT_ATTEMPTS) {
+                    throw new IOException("Could not enroll PacketAuth public key", e);
+                }
             }
-            throw new IOException("Could not enroll PacketAuth public key", e);
         }
     }
 

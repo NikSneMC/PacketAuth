@@ -15,8 +15,8 @@ dependencies {
 
     implementation("org.jetbrains:annotations:24.0.0")
     implementation("com.sshtools:jini-lib:0.6.7")
-    runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.7")
-    runtimeOnly("org.postgresql:postgresql:42.7.11")
+    runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.11")
+    runtimeOnly("org.postgresql:postgresql:42.7.15")
 }
 
 val languageFiles = layout.projectDirectory.dir("src/main/lang")

@@ -13,7 +13,7 @@
     "issues": "https://github.com/NikSneMC/PacketAuth/issues",
     "homepage": "https://niksne.ru"
   },
-  "license": "All-Rights-Reserved",
+  "license": "AGPL-3.0-only",
   "icon": "assets/packetauth/icon.png",
   "environment": "*",
   "entrypoints": {

@@ -21,9 +21,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public final class Handler {
+    private static final long DEFAULT_PENDING_LOGIN_LIFETIME_SECONDS = 60;
     private final KickMessage failed = ManagerWrapper.getKickSettings().verificationFailed();
     private final KickMessage messagingRequired = ManagerWrapper.getKickSettings().velocityMessagingRequired();
     private final LoginFlow login = new LoginFlow();
+    private final long pendingLoginLifetimeSeconds = Math.max(DEFAULT_PENDING_LOGIN_LIFETIME_SECONDS,
+        ManagerWrapper.getLoginSettings().verificationTimeoutSeconds() + 1L);
     private final Map<InetSocketAddress, Attempt> pending = new ConcurrentHashMap<>();
 
     @Subscribe
@@ -44,7 +47,8 @@ public final class Handler {
             event.setResult(PreLoginEvent.PreLoginComponentResult.denied(render(failed, connection.getProtocolVersion())));
             return;
         }
-        CompletableFuture.delayedExecutor(60, TimeUnit.SECONDS).execute(() -> pending.remove(address, attempt));
+        CompletableFuture.delayedExecutor(pendingLoginLifetimeSeconds, TimeUnit.SECONDS)
+            .execute(() -> pending.remove(address, attempt));
 
         login.authenticate(username, (channel, payload) -> {
             var response = new CompletableFuture<byte[]>();

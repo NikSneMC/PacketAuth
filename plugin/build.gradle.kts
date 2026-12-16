@@ -42,6 +42,11 @@ tasks {
     jar {
         val shade = configurations.getByName("shade")
 
+        from(rootProject.layout.projectDirectory.file("LICENSE")) {
+            into("META-INF")
+            rename { "LICENSE.packetauth" }
+        }
+
         dependsOn(shade)
         inputs.files(shade)
 

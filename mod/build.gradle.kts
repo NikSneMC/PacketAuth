@@ -92,6 +92,10 @@ tasks.processResources {
 
 tasks.jar {
     archiveBaseName.set("PacketAuth-Fabric")
+    from(rootProject.layout.projectDirectory.file("LICENSE")) {
+        into("META-INF")
+        rename { "LICENSE.packetauth" }
+    }
     duplicatesStrategy = DuplicatesStrategy.FAIL
     dependsOn(remappedAdapters, shaded)
     inputs.files(remappedAdapters, shaded)

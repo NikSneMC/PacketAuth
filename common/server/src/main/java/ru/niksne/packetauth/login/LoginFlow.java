@@ -40,12 +40,10 @@ public final class LoginFlow {
         AUTH_WORKER.allowCoreThreadTimeOut(true);
     }
 
-    private static final long TIMEOUT_SECONDS = 10;
     private static final byte[] EMPTY = new byte[0];
-
-
     private final KeyPair host;
     private final KickSettings kick = ManagerWrapper.getKickSettings();
+    private final int timeoutSeconds = ManagerWrapper.getLoginSettings().verificationTimeoutSeconds();
 
     public LoginFlow() {
         try {
@@ -62,7 +60,7 @@ public final class LoginFlow {
     public CompletableFuture<LoginCheckerAction> authenticate(String profileName, Query query, Executor challengeExecutor) {
         var verdict = new CompletableFuture<LoginCheckerAction>();
         verdict.completeOnTimeout(new LoginCheckerAction.Kick(kick.timedOut()),
-            TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            timeoutSeconds, TimeUnit.SECONDS);
 
         try {
             exchange(profileName, query, verdict, challengeExecutor).whenComplete((action, failure) -> {
@@ -91,11 +89,14 @@ public final class LoginFlow {
             HelloPacket hello = HelloPacket.CODEC.decode(response);
             ChallengePacket challenge = KeyAuthentication.challenge(host, hello);
             return query.send(Channel.challenge, ChallengePacket.CODEC.encode(challenge)).thenApplyAsync(proof -> {
+                if (verdict.isDone()) {
+                    return verdict.join();
+                }
                 if (proof == null || !KeyAuthentication.verifyProof(hello, challenge, ProofPacket.CODEC.decode(proof))) {
                     return new LoginCheckerAction.Kick(kick.keyVerificationFailed());
                 }
                 try {
-                    return check(profileName, hello.publicKey());
+                    return verdict.isDone() ? verdict.join() : check(profileName, hello.publicKey());
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }

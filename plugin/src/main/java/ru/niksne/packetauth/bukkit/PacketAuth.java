@@ -8,6 +8,6 @@ public final class PacketAuth extends JavaPlugin {
     public void onEnable() {
         ManagerWrapper.init(getDataFolder().toPath());
 
-        new LoginGate(this);
+        new Handler(this);
     }
 }

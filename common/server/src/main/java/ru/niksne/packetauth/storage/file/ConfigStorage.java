@@ -22,11 +22,13 @@ public final class ConfigStorage {
     private static final String DEFAULT_LANGUAGE = "en_us";
     private static final Properties KICK_TRANSLATIONS = readKickTranslations();
     public final KickSettings kick;
+    public final LoginSettings login;
     public final StorageSettings storage = new StorageSettings();
     public final ProfileBlockingSettings profile_blocking = new ProfileBlockingSettings();
     public final KeyEnrollmentSettings key_enrollment = new KeyEnrollmentSettings();
 
-    private ConfigStorage(Map<String, String> kick, String language) {
+    private ConfigStorage(Map<String, String> kick, String language, LoginSettings login) {
+        this.login = login;
         String locale = language.toLowerCase(Locale.ROOT).replace('-', '_');
         var translations = DEFAULT_KICK.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> {
             String key = "." + entry.getKey();
@@ -96,7 +98,7 @@ public final class ConfigStorage {
             throw new IllegalArgumentException("Unsupported config.ini version. Expected version " + SCHEMA_VERSION);
         }
         var config = new ConfigStorage(sections.getOrDefault("kick", Map.of()),
-            settings.getOrDefault("language", DEFAULT_LANGUAGE));
+            settings.getOrDefault("language", DEFAULT_LANGUAGE), loginSettings(sections));
         var enrollment = sections.getOrDefault("key_enrollment", Map.of());
         var blocking = sections.getOrDefault("profile_blocking", Map.of());
         var storage = sections.getOrDefault("storage", Map.of());
@@ -113,6 +115,13 @@ public final class ConfigStorage {
         config.storage.password = storage.getOrDefault("password", config.storage.password);
         config.storage.connection_properties = Map.copyOf(sections.getOrDefault("storage.connection_properties", Map.of()));
         return config;
+    }
+
+    private static LoginSettings loginSettings(Map<String, Map<String, String>> sections) {
+        String previous = sections.getOrDefault("handshake", Map.of()).getOrDefault("timeout_seconds", "10");
+        String timeout = sections.getOrDefault("login", Map.of())
+            .getOrDefault("verification_timeout_seconds", previous);
+        return LoginSettings.parse(timeout);
     }
 
     private static boolean readBoolean(Map<String, String> section, String key) {

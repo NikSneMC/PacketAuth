@@ -3,11 +3,15 @@
 
 # Packet Auth
 
-Packet Auth is a project that provides additional security for your server by authenticating players with a token sent via a custom plugin message.
+PacketAuth authenticates Minecraft players with public-key verification during login. Players install the Fabric mod. Servers can run the Fabric mod or the plugin for Bukkit, BungeeCord, and Velocity.
 
 ## Features
 
-- Secure authentication with custom plugin messages
-- Customizable configuration options
+- Public-key authentication during login
+- Multiple authorized keys per Minecraft username
+- File, PostgreSQL, MariaDB, and MySQL storage
+- Customizable kick messages and profile blocking
 
-Enjoy your secure server with Packet Auth!
+[Setup and configuration documentation](https://niksne.ru/projects/packetauth)
+
+PacketAuth 2.0 is licensed under the [GNU Affero General Public License v3.0](LICENSE). Earlier releases retain their original licenses.

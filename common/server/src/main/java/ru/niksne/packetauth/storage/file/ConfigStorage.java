@@ -23,12 +23,14 @@ public final class ConfigStorage {
     private static final Properties KICK_TRANSLATIONS = readKickTranslations();
     public final KickSettings kick;
     public final LoginSettings login;
+    public final AdvancedSettings advanced;
     public final StorageSettings storage = new StorageSettings();
     public final ProfileBlockingSettings profile_blocking = new ProfileBlockingSettings();
     public final KeyEnrollmentSettings key_enrollment = new KeyEnrollmentSettings();
 
-    private ConfigStorage(Map<String, String> kick, String language, LoginSettings login) {
+    private ConfigStorage(Map<String, String> kick, String language, LoginSettings login, AdvancedSettings advanced) {
         this.login = login;
+        this.advanced = advanced;
         String locale = language.toLowerCase(Locale.ROOT).replace('-', '_');
         var translations = DEFAULT_KICK.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> {
             String key = "." + entry.getKey();
@@ -98,7 +100,8 @@ public final class ConfigStorage {
             throw new IllegalArgumentException("Unsupported config.ini version. Expected version " + SCHEMA_VERSION);
         }
         var config = new ConfigStorage(sections.getOrDefault("kick", Map.of()),
-            settings.getOrDefault("language", DEFAULT_LANGUAGE), loginSettings(sections));
+            settings.getOrDefault("language", DEFAULT_LANGUAGE), loginSettings(sections),
+            new AdvancedSettings(sections.getOrDefault("advanced", Map.of())));
         var enrollment = sections.getOrDefault("key_enrollment", Map.of());
         var blocking = sections.getOrDefault("profile_blocking", Map.of());
         var storage = sections.getOrDefault("storage", Map.of());

@@ -4,6 +4,7 @@ import ru.niksne.packetauth.keys.KeyRegistry;
 import ru.niksne.packetauth.keys.IniKeyRegistry;
 import ru.niksne.packetauth.storage.database.DatabaseManager;
 import ru.niksne.packetauth.storage.file.ConfigStorage;
+import ru.niksne.packetauth.storage.file.sections.AdvancedSettings;
 import ru.niksne.packetauth.storage.file.sections.LoginSettings;
 import ru.niksne.packetauth.storage.file.sections.KickSettings;
 
@@ -15,6 +16,7 @@ public final class ManagerWrapper {
     private static KeyRegistry keys;
     private static KickSettings kickSettings;
     private static LoginSettings loginSettings;
+    private static AdvancedSettings advancedSettings;
 
     private ManagerWrapper() {}
 
@@ -25,6 +27,7 @@ public final class ManagerWrapper {
         ConfigStorage settings = getConfigStorage();
         kickSettings = settings.kick;
         loginSettings = settings.login;
+        advancedSettings = settings.advanced;
         keys = settings.storage.mode == StorageType.File ? new IniKeyRegistry(directory)
             : new DatabaseManager(settings.storage, settings.profile_blocking.table_name);
     }
@@ -39,6 +42,10 @@ public final class ManagerWrapper {
 
     public static LoginSettings getLoginSettings() {
         return loginSettings;
+    }
+
+    public static AdvancedSettings getAdvancedSettings() {
+        return advancedSettings;
     }
 
     public static Path getDataFolder() {

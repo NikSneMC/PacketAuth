@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 public final class IniKeyRegistry implements KeyRegistry {
     private final Path directory;
@@ -24,7 +25,7 @@ public final class IniKeyRegistry implements KeyRegistry {
     }
 
     @Override
-    public boolean enrollFirst(String profile, String publicKey) throws IOException {
+    public boolean enrollFirst(String profile, String publicKey, BooleanSupplier beginCommit) throws IOException {
         synchronized (IniKeyRegistry.class) {
             try (var lock = FileChannel.open(directory.resolve("authorized-keys.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); var ignored = lock.lock()) {
@@ -37,6 +38,9 @@ public final class IniKeyRegistry implements KeyRegistry {
                 Path temporary = Files.createTempFile(directory, ".enrollment-", ".tmp");
                 try {
                     IniFile.write(temporary, Map.of("keys", keys));
+                    if (!beginCommit.getAsBoolean()) {
+                        return false;
+                    }
                     Files.move(temporary, directory.resolve("authorized-keys.ini"),
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 } finally {

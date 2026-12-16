@@ -10,6 +10,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.function.BooleanSupplier;
 
 public final class DatabaseManager implements KeyRegistry {
     private static final int MAX_ENROLLMENT_ATTEMPTS = 3;
@@ -65,22 +66,34 @@ public final class DatabaseManager implements KeyRegistry {
     }
 
     @Override
-    public boolean enrollFirst(String profile, String publicKey) throws IOException {
+    public boolean enrollFirst(String profile, String publicKey, BooleanSupplier beginCommit) throws IOException {
         String normalized = profile.toLowerCase(Locale.ROOT);
         String sql = "INSERT INTO " + keysTable + " (public_key, profile, first_profile)"
             + " SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM " + keysTable + " WHERE LOWER(profile) = ?)";
         for (int attempt = 1; ; attempt++) {
+            boolean committing = false;
             try (var connection = connect(); var statement = connection.prepareStatement(sql)) {
+                connection.setAutoCommit(false);
                 statement.setString(1, publicKey);
                 statement.setString(2, profile);
                 statement.setString(3, normalized);
                 statement.setString(4, normalized);
-                return statement.executeUpdate() == 1 || profile.equals(profileFor(publicKey));
+                if (statement.executeUpdate() == 0) {
+                    connection.rollback();
+                    return profile.equals(profileFor(publicKey));
+                }
+                committing = beginCommit.getAsBoolean();
+                if (!committing) {
+                    connection.rollback();
+                    return false;
+                }
+                connection.commit();
+                return true;
             } catch (SQLException e) {
                 if ("23505".equals(e.getSQLState()) || e.getErrorCode() == 1062) {
                     return profile.equals(profileFor(publicKey));
                 }
-                if (!"40001".equals(e.getSQLState()) || attempt == MAX_ENROLLMENT_ATTEMPTS) {
+                if (committing || !"40001".equals(e.getSQLState()) || attempt == MAX_ENROLLMENT_ATTEMPTS) {
                     throw new IOException("Could not enroll PacketAuth public key", e);
                 }
             }

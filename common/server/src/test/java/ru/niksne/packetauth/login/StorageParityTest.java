@@ -73,6 +73,8 @@ class StorageParityTest {
             String secondKey = second.begin("localhost").hello().publicKey();
             firstRegistry.profileFor(firstKey);
             secondRegistry.profileFor(secondKey);
+            assertFalse(firstRegistry.enrollFirst("Alice", firstKey, () -> false));
+            assertNull(secondRegistry.profileFor(firstKey));
             raceEnrollment(firstRegistry, secondRegistry, firstKey, secondKey);
 
             ManagerWrapper.init(directory);

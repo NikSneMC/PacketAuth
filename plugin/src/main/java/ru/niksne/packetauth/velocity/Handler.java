@@ -21,11 +21,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public final class Handler {
-    private static final long DEFAULT_PENDING_LOGIN_LIFETIME_SECONDS = 60;
     private final KickMessage failed = ManagerWrapper.getKickSettings().verificationFailed();
     private final KickMessage messagingRequired = ManagerWrapper.getKickSettings().velocityMessagingRequired();
     private final LoginFlow login = new LoginFlow();
-    private final long pendingLoginLifetimeSeconds = Math.max(DEFAULT_PENDING_LOGIN_LIFETIME_SECONDS,
+    private final long pendingLoginLifetimeSeconds = Math.max(ManagerWrapper.getAdvancedSettings().velocityPendingLoginSeconds(),
         ManagerWrapper.getLoginSettings().verificationTimeoutSeconds() + 1L);
     private final Map<InetSocketAddress, Attempt> pending = new ConcurrentHashMap<>();
 

@@ -7,17 +7,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import ru.niksne.packetauth.Channel;
 import ru.niksne.packetauth.keys.ClientAuthentication;
+import ru.niksne.packetauth.keys.KeyRegistry;
 import ru.niksne.packetauth.protocol.Protocol;
 import ru.niksne.packetauth.protocol.packet.ChallengePacket;
 import ru.niksne.packetauth.protocol.packet.HelloPacket;
 import ru.niksne.packetauth.protocol.packet.ProofPacket;
 import ru.niksne.packetauth.storage.ManagerWrapper;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -158,7 +162,104 @@ class LoginFlowTest {
 
     private static LoginCheckerAction login(LoginFlow flow, ClientAuthentication.Session session, Answer answer)
         throws Exception {
-        return await(flow.authenticate("Alice", (channel, payload) -> {
+        return await(authenticate(flow, session, answer));
+    }
+
+    @Test
+    void advancedSettingsControlLoginParallelismAndQueueCapacity() throws Exception {
+        Path server = directory.resolve("server");
+        Files.writeString(server.resolve("config.ini"), """
+            [advanced]
+            login_worker_threads = 2
+            login_queue_capacity = 1
+            login_worker_idle_seconds = 5
+            velocity_pending_login_seconds = 90
+            """);
+        ManagerWrapper.init(server);
+        assertEquals(5, ManagerWrapper.getAdvancedSettings().loginWorkerIdleSeconds());
+        assertEquals(90, ManagerWrapper.getAdvancedSettings().velocityPendingLoginSeconds());
+
+        var configuredFlow = new LoginFlow();
+        var client = new ClientAuthentication(directory.resolve("client")).begin("localhost");
+        byte[] hello = HelloPacket.CODEC.encode(client.hello());
+        var active = new CountDownLatch(2);
+        var release = new CompletableFuture<Void>();
+        LoginFlow.Query slowQuery = (channel, payload) -> {
+            if (channel.equals(Channel.hello)) {
+                return CompletableFuture.completedFuture(hello);
+            }
+            active.countDown();
+            release.join();
+            return CompletableFuture.completedFuture(null);
+        };
+        var first = configuredFlow.authenticate("Alice", slowQuery);
+        var second = configuredFlow.authenticate("Bob", slowQuery);
+        CompletableFuture<LoginCheckerAction> queued;
+        try {
+            assertTrue(active.await(5, TimeUnit.SECONDS));
+            queued = configuredFlow.authenticate("Carol", (channel, payload) -> CompletableFuture.completedFuture(null));
+            assertFalse(queued.isDone());
+            var refused = configuredFlow.authenticate("Dave", (channel, payload) -> CompletableFuture.completedFuture(null));
+            var kick = assertInstanceOf(LoginCheckerAction.Kick.class, await(refused));
+            assertEquals(ManagerWrapper.getKickSettings().verificationFailed(), kick.message());
+        } finally {
+            release.complete(null);
+        }
+        assertInstanceOf(LoginCheckerAction.Kick.class, await(first));
+        assertInstanceOf(LoginCheckerAction.Kick.class, await(second));
+        var kick = assertInstanceOf(LoginCheckerAction.Kick.class, await(queued));
+        assertEquals(ManagerWrapper.getKickSettings().protocolRequired(), kick.message());
+    }
+
+    @Test
+    void timeoutWhileEnrollmentIsWaitingToCommitLeavesKeyUnauthorized() throws Exception {
+        Path server = directory.resolve("server");
+        Files.writeString(server.resolve("config.ini"),
+            "[login]\nverification_timeout_seconds = 2\n[key_enrollment]\nfirst_login = true\n");
+        ManagerWrapper.init(server);
+        KeyRegistry registry = ManagerWrapper.getKeyRegistry();
+        var atCommit = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var enrolled = new CompletableFuture<Boolean>();
+        var slowRegistry = new KeyRegistry() {
+            public String profileFor(String key) throws IOException {
+                return registry.profileFor(key);
+            }
+
+            public String blockReason(String profile) throws IOException {
+                return registry.blockReason(profile);
+            }
+
+            public boolean enrollFirst(String profile, String key, BooleanSupplier beginCommit) throws IOException {
+                boolean written = registry.enrollFirst(profile, key, () -> {
+                    atCommit.complete(null);
+                    release.join();
+                    return beginCommit.getAsBoolean();
+                });
+                enrolled.complete(written);
+                return written;
+            }
+        };
+        var client = new ClientAuthentication(directory.resolve("client")).begin("localhost");
+        var verdict = authenticate(new LoginFlow(slowRegistry), client,
+            challenge -> ProofPacket.CODEC.encode(client.answer(challenge)));
+        try {
+            await(atCommit);
+            var kick = assertInstanceOf(LoginCheckerAction.Kick.class, await(verdict));
+            assertEquals(ManagerWrapper.getKickSettings().timedOut(), kick.message());
+        } finally {
+            release.complete(null);
+        }
+        assertFalse(await(enrolled));
+        assertNull(registry.profileFor(client.hello().publicKey()));
+        try (var files = Files.list(server)) {
+            assertTrue(files.noneMatch(file -> file.getFileName().toString().startsWith(".enrollment-")));
+        }
+    }
+
+    private static CompletableFuture<LoginCheckerAction> authenticate(LoginFlow flow, ClientAuthentication.Session session,
+        Answer answer) {
+        return flow.authenticate("Alice", (channel, payload) -> {
             try {
                 return CompletableFuture.completedFuture(switch (channel) {
                     case Channel.hello -> HelloPacket.CODEC.encode(session.hello());
@@ -168,7 +269,7 @@ class LoginFlowTest {
             } catch (Exception e) {
                 return CompletableFuture.failedFuture(e);
             }
-        }));
+        });
     }
 
     static <T> T await(CompletableFuture<T> result) throws Exception {

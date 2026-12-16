@@ -49,7 +49,6 @@ class PacketCodecFuzzTest {
             invalidHeader[offset] ^= (byte) (1 + random.nextInt(255));
             assertThrows(IllegalArgumentException.class, () -> codec.decode(invalidHeader));
 
-            // Keep the header valid when possible so these cases exercise length validation.
             int size = random.nextInt(2 * Protocol.MAX_PACKET_BYTES + 1);
             if (size >= frameSize) {
                 size++;

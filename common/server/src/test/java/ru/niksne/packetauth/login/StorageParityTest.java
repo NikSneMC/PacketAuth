@@ -31,7 +31,7 @@ class StorageParityTest {
     Path directory;
 
     @ParameterizedTest
-    @ValueSource(strings = {"file", "mariadb", "postgresql"})
+    @ValueSource(strings = {"file", "mariadb", "postgresql", "mysql"})
     void sameAuthorizationRulesAcrossBackends(String mode) throws Exception {
         boolean fileStorage = mode.equals("file");
         String port = System.getenv("PACKETAUTH_TEST_" + mode.toUpperCase(java.util.Locale.ROOT) + "_PORT");
@@ -40,7 +40,11 @@ class StorageParityTest {
         String suffix = UUID.randomUUID().toString().replace("-", "");
         String keysTable = "keys_" + suffix;
         String blocksTable = "blocks_" + suffix;
-        String url = String.format("jdbc:%s://127.0.0.1:%s/packetauth", mode, port);
+        boolean mysql = mode.equals("mysql");
+        String url = String.format("jdbc:%s://127.0.0.1:%s/packetauth", mysql ? "mariadb" : mode, port);
+        var connectionOptions = new java.util.Properties();
+        connectionOptions.setProperty("user", "packetauth");
+        connectionOptions.setProperty("password", password);
         Path config = directory.resolve("config.ini");
         Files.writeString(config, """
             [key_enrollment]
@@ -60,6 +64,18 @@ class StorageParityTest {
                 password = %s
                 keys_table = %s
                 """.formatted(mode, port, password, keysTable), java.nio.file.StandardOpenOption.APPEND);
+        }
+        if (mysql) {
+            String ca = System.getenv("PACKETAUTH_TEST_MYSQL_CA");
+            assertNotNull(ca, "Set PACKETAUTH_TEST_MYSQL_CA when testing MySQL");
+            assertTrue(Files.isRegularFile(Path.of(ca)), "MySQL CA certificate is missing");
+            connectionOptions.setProperty("sslMode", "verify-ca");
+            connectionOptions.setProperty("serverSslCert", ca);
+            Files.writeString(config, """
+                [storage.connection_properties]
+                sslMode = verify-ca
+                serverSslCert = %s
+                """.formatted(ca), java.nio.file.StandardOpenOption.APPEND);
         }
         ManagerWrapper.init(directory);
         KeyRegistry firstRegistry = ManagerWrapper.getKeyRegistry();
@@ -89,8 +105,16 @@ class StorageParityTest {
             if (fileStorage) {
                 Files.writeString(directory.resolve("blocked-profiles.ini"), "[profiles]\nALICE = Test block\n");
             } else {
-                try (var connection = DriverManager.getConnection(url, "packetauth", password);
+                try (var connection = DriverManager.getConnection(url, connectionOptions);
                      var insert = connection.prepareStatement("INSERT INTO " + blocksTable + " (name, reason) VALUES (?, ?)")) {
+                    if (mysql) {
+                        assertEquals("MySQL", connection.getMetaData().getDatabaseProductName());
+                        try (var statement = connection.createStatement();
+                             var tls = statement.executeQuery("SHOW STATUS LIKE 'Ssl_cipher'")) {
+                            assertTrue(tls.next());
+                            assertFalse(tls.getString(2).isBlank(), "Expected an encrypted MySQL connection");
+                        }
+                    }
                     insert.setString(1, "ALICE");
                     insert.setString(2, "Test block");
                     assertEquals(1, insert.executeUpdate());
@@ -100,7 +124,7 @@ class StorageParityTest {
             assertEquals(ManagerWrapper.getKickSettings().blockedProfile("Alice", "Test block"), blocked.message());
         } finally {
             if (!fileStorage) {
-                try (var connection = DriverManager.getConnection(url, "packetauth", password);
+                try (var connection = DriverManager.getConnection(url, connectionOptions);
                      var statement = connection.createStatement()) {
                     statement.execute("DROP TABLE IF EXISTS " + keysTable);
                     statement.execute("DROP TABLE IF EXISTS " + blocksTable);

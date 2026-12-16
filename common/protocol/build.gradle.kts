@@ -14,6 +14,15 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("packetauth.test.version", providers.gradleProperty("mod_version").get())
+}
+
+tasks.processResources {
+    val modVersion = providers.gradleProperty("mod_version").get()
+    inputs.property("modVersion", modVersion)
+    filesMatching("packetauth-protocol.properties") {
+        expand("modVersion" to modVersion)
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach {

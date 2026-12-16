@@ -25,6 +25,8 @@ tasks.test {
     useJUnitPlatform()
     inputs.property("mariadbTestPort", providers.environmentVariable("PACKETAUTH_TEST_MARIADB_PORT").orElse(""))
     inputs.property("postgresqlTestPort", providers.environmentVariable("PACKETAUTH_TEST_POSTGRESQL_PORT").orElse(""))
+    inputs.property("mysqlTestPort", providers.environmentVariable("PACKETAUTH_TEST_MYSQL_PORT").orElse(""))
+    inputs.file(providers.environmentVariable("PACKETAUTH_TEST_MYSQL_CA").map { file(it) }).optional()
 }
 
 val languageFiles = layout.projectDirectory.dir("src/main/lang")

@@ -12,6 +12,20 @@ jobs:
   test:
     runs-on: ubuntu-latest
     services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: packetauth
+          MYSQL_USER: packetauth
+          MYSQL_PASSWORD: packetauth
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
       mariadb:
         image: mariadb:latest
         env:
@@ -52,12 +66,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run tests
         env:
+          PACKETAUTH_TEST_MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           PACKETAUTH_TEST_MARIADB_PORT: ${{ job.services.mariadb.ports[3306] }}
           PACKETAUTH_TEST_POSTGRESQL_PORT: ${{ job.services.postgresql.ports[5432] }}
           PACKETAUTH_TEST_DB_PASSWORD: packetauth
         run: |
+          : "${PACKETAUTH_TEST_MYSQL_PORT:?Missing MySQL service port}"
           : "${PACKETAUTH_TEST_MARIADB_PORT:?Missing MariaDB service port}"
           : "${PACKETAUTH_TEST_POSTGRESQL_PORT:?Missing PostgreSQL service port}"
+          export PACKETAUTH_TEST_MYSQL_CA="$RUNNER_TEMP/mysql-ca.pem"
+          docker cp "$MYSQL_CONTAINER:/var/lib/mysql/ca.pem" "$PACKETAUTH_TEST_MYSQL_CA"
           chmod +x gradlew
           ./gradlew test --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx6G
 
@@ -84,17 +103,21 @@ jobs:
         shell: bash
         run: |
           VERSION=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
-          if [[ ! "$VERSION" =~ ^[0-9]+[0-9A-Za-z.+_-]*$ ]]; then
-            echo 'Invalid or missing mod_version' >&2
+          NUMBER='(0|[1-9][0-9]*)'
+          PRE_ID='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          SEMVER="^${NUMBER}\\.${NUMBER}\\.${NUMBER}(-${PRE_ID}(\\.${PRE_ID})*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+          if [[ ! "$VERSION" =~ $SEMVER && "$VERSION" != '2.0+beta-4' && "$VERSION" != '2.0+beta-5' ]]; then
+            echo 'mod_version must be a SemVer release' >&2
             exit 1
           fi
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
             echo "Expected tag v$VERSION, got $GITHUB_REF_NAME" >&2
             exit 1
           fi
-          case "${VERSION,,}" in
-            *alpha*) CHANNEL=alpha ;;
-            *beta*|*rc*|*pre*) CHANNEL=beta ;;
+          CORE_AND_PRERELEASE=${VERSION%%+*}
+          case "${CORE_AND_PRERELEASE,,}" in
+            *-alpha|*-alpha.*|*-alpha-*) CHANNEL=alpha ;;
+            *-*|2.0) CHANNEL=beta ;;
             *) CHANNEL=release ;;
           esac
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -173,7 +196,7 @@ jobs:
   modrinth:
     name: Modrinth (${{ matrix.variant }})
     needs: [build, release]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.channel == 'release'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -228,7 +251,11 @@ jobs:
   discord:
     name: Discord Announcement
     needs: [build, release, modrinth]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      needs.build.result == 'success' && needs.release.result == 'success' &&
+      (needs.modrinth.result == 'success' ||
+      (needs.build.outputs.channel != 'release' && needs.modrinth.result == 'skipped'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -265,7 +292,7 @@ jobs:
 
             ${{ steps.notes.outputs.changelog }}
 
-            [GitHub](<https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}>) | [Modrinth](<https://modrinth.com/project/packetauth/versions>)
+            [GitHub](<https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}>)${{ needs.build.outputs.channel == 'release' && ' | [Modrinth](<https://modrinth.com/project/packetauth/versions>)' || '' }}
           file: |
             dist/PacketAuth-Fabric-${{ needs.build.outputs.version }}.jar
             dist/PacketAuth-BukkitBungeeVelocity-${{ needs.build.outputs.version }}.jar

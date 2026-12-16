@@ -197,8 +197,11 @@ jobs:
             echo "$DELIMITER"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Verify release files
+        run: (cd dist && sha256sum -c SHA256SUMS.txt)
+
       - name: Announce release
-        uses: drtheodor/discord-webhook-upload-action@v0.4
+        uses: drtheodor/discord-webhook-upload-action@v0.4.1
         with:
           url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           username: PacketAuth
@@ -211,5 +214,6 @@ jobs:
 
             [GitHub](<https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}>) | [Modrinth](<https://modrinth.com/project/packetauth/versions>)
           file: |
-            dist/*.jar
+            dist/PacketAuth-Fabric-${{ needs.build.outputs.version }}.jar
+            dist/PacketAuth-BukkitBungeeVelocity-${{ needs.build.outputs.version }}.jar
             dist/SHA256SUMS.txt

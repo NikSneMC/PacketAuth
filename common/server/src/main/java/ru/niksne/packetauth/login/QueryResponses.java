@@ -9,9 +9,12 @@ public final class QueryResponses<C> {
 
     public CompletableFuture<byte[]> expect(C connection, String channel) {
         var request = new Pending(channel, new CompletableFuture<>());
-        if (pending.putIfAbsent(connection, request) != null) {
+        Pending active = pending.compute(connection, (key, previous) ->
+            previous == null || previous.response().isDone() ? request : previous);
+        if (active != request) {
             throw new IllegalStateException("PacketAuth query is already pending");
         }
+        request.response().whenComplete((payload, failure) -> pending.remove(connection, request));
         return request.response();
     }
 

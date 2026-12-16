@@ -66,7 +66,7 @@ public final class LoginFlow {
             exchange(profileName, query, verdict, challengeExecutor).whenComplete((action, failure) -> {
                 if (failure == null) {
                     verdict.complete(action);
-                } else {
+                } else if (!verdict.isDone()) {
                     verdict.complete(failureVerdict(failure));
                 }
             });
@@ -79,7 +79,7 @@ public final class LoginFlow {
     private CompletableFuture<LoginCheckerAction> exchange(String profileName, Query query,
                                                             CompletableFuture<LoginCheckerAction> verdict,
                                                             Executor challengeExecutor) {
-        return query.send(Channel.hello, EMPTY).thenComposeAsync(response -> {
+        return request(query, Channel.hello, EMPTY, verdict).thenComposeAsync(response -> {
             if (verdict.isDone()) {
                 return verdict;
             }
@@ -88,7 +88,7 @@ public final class LoginFlow {
             }
             HelloPacket hello = HelloPacket.CODEC.decode(response);
             ChallengePacket challenge = KeyAuthentication.challenge(host, hello);
-            return query.send(Channel.challenge, ChallengePacket.CODEC.encode(challenge)).thenApplyAsync(proof -> {
+            return request(query, Channel.challenge, ChallengePacket.CODEC.encode(challenge), verdict).thenApplyAsync(proof -> {
                 if (verdict.isDone()) {
                     return verdict.join();
                 }
@@ -102,6 +102,13 @@ public final class LoginFlow {
                 }
             }, AUTH_WORKER);
         }, challengeExecutor);
+    }
+
+    private static CompletableFuture<byte[]> request(Query query, String channel, byte[] payload,
+        CompletableFuture<LoginCheckerAction> verdict) {
+        var response = query.send(channel, payload);
+        verdict.whenComplete((action, failure) -> response.cancel(false));
+        return response;
     }
 
     private LoginCheckerAction failureVerdict(Throwable failure) {

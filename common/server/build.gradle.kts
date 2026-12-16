@@ -17,6 +17,14 @@ dependencies {
     implementation("com.sshtools:jini-lib:0.6.7")
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.11")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    inputs.property("mariadbTestPort", providers.environmentVariable("PACKETAUTH_TEST_MARIADB_PORT").orElse(""))
+    inputs.property("postgresqlTestPort", providers.environmentVariable("PACKETAUTH_TEST_POSTGRESQL_PORT").orElse(""))
 }
 
 val languageFiles = layout.projectDirectory.dir("src/main/lang")

@@ -33,7 +33,7 @@ dependencies {
         remappedAdapters(project(path = adapterPath, configuration = "remappedAdapter"))
     }
     compileOnly("net.fabricmc:fabric-loader:$fabricLoaderVersion")
-    compileOnly("net.fabricmc:sponge-mixin:0.15.5+mixin.0.8.7")
+    compileOnly("net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7")
 }
 
 tasks.withType<JavaCompile>().configureEach {

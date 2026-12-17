@@ -9,7 +9,7 @@ pluginManagement {
         gradlePluginPortal()
     }
 
-    val loomVersion = "1.19-SNAPSHOT"
+    val loomVersion = "1.20.2"
     plugins {
         id("net.fabricmc.fabric-loom-remap") version loomVersion
         id("net.fabricmc.fabric-loom") version loomVersion

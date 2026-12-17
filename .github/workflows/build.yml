@@ -11,48 +11,6 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_DATABASE: packetauth
-          MYSQL_USER: packetauth
-          MYSQL_PASSWORD: packetauth
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
-        ports:
-          - 3306/tcp
-        options: >-
-          --health-cmd="mysqladmin ping --host=127.0.0.1 --silent"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=15
-      mariadb:
-        image: mariadb:latest
-        env:
-          MARIADB_DATABASE: packetauth
-          MARIADB_USER: packetauth
-          MARIADB_PASSWORD: packetauth
-          MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
-        ports:
-          - 3306/tcp
-        options: >-
-          --health-cmd="mariadb --host=127.0.0.1 --user=packetauth --password=packetauth --database=packetauth --execute='SELECT 1'"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=15
-      postgresql:
-        image: postgres:latest
-        env:
-          POSTGRES_DB: packetauth
-          POSTGRES_USER: packetauth
-          POSTGRES_PASSWORD: packetauth
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd="pg_isready --host=127.0.0.1 --username=packetauth --dbname=packetauth"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -65,20 +23,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
       - name: Run tests
-        env:
-          PACKETAUTH_TEST_MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
-          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
-          PACKETAUTH_TEST_MARIADB_PORT: ${{ job.services.mariadb.ports[3306] }}
-          PACKETAUTH_TEST_POSTGRESQL_PORT: ${{ job.services.postgresql.ports[5432] }}
-          PACKETAUTH_TEST_DB_PASSWORD: packetauth
         run: |
-          : "${PACKETAUTH_TEST_MYSQL_PORT:?Missing MySQL service port}"
-          : "${PACKETAUTH_TEST_MARIADB_PORT:?Missing MariaDB service port}"
-          : "${PACKETAUTH_TEST_POSTGRESQL_PORT:?Missing PostgreSQL service port}"
-          export PACKETAUTH_TEST_MYSQL_CA="$RUNNER_TEMP/mysql-ca.pem"
-          docker cp "$MYSQL_CONTAINER:/var/lib/mysql/ca.pem" "$PACKETAUTH_TEST_MYSQL_CA"
           chmod +x gradlew
-          ./gradlew test --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx6G
+          ./gradlew test :common:server:databaseTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx6G
 
   build:
     runs-on: ubuntu-latest

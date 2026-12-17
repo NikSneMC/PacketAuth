@@ -13,20 +13,28 @@ repositories {
 dependencies {
     api(project(":common:protocol"))
 
-    implementation("org.jetbrains:annotations:24.0.0")
-    implementation("com.sshtools:jini-lib:0.6.7")
-    runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.11")
+    implementation("org.jetbrains:annotations:26.1.0")
+    implementation("com.sshtools:jini-lib:0.6.14")
+    runtimeOnly("org.mariadb.jdbc:mariadb-java-client:4.0.0")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
-    testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testImplementation("org.testcontainers:testcontainers:2.0.5")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }
 
 tasks.test {
-    useJUnitPlatform()
-    inputs.property("mariadbTestPort", providers.environmentVariable("PACKETAUTH_TEST_MARIADB_PORT").orElse(""))
-    inputs.property("postgresqlTestPort", providers.environmentVariable("PACKETAUTH_TEST_POSTGRESQL_PORT").orElse(""))
-    inputs.property("mysqlTestPort", providers.environmentVariable("PACKETAUTH_TEST_MYSQL_PORT").orElse(""))
-    inputs.file(providers.environmentVariable("PACKETAUTH_TEST_MYSQL_CA").map { file(it) }).optional()
+    useJUnitPlatform { excludeTags("database") }
+}
+
+tasks.register<Test>("databaseTest") {
+    group = "verification"
+    description = "Run database integration tests with Docker."
+    val testSource = sourceSets.test.get()
+    testClassesDirs = testSource.output.classesDirs
+    classpath = testSource.runtimeClasspath
+    useJUnitPlatform { includeTags("database") }
+    shouldRunAfter(tasks.test)
+    doNotTrackState("Database container images can change between runs")
 }
 
 val languageFiles = layout.projectDirectory.dir("src/main/lang")

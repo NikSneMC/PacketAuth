@@ -23,7 +23,7 @@ dependencies {
     "shade"(project(":common:protocol"))
     "shade"(project(":common:server"))
     compileOnly("org.spigotmc:spigot-api:1.18-R0.1-SNAPSHOT")
-    compileOnly("io.netty:netty-transport:4.1.68.Final")
+    compileOnly("io.netty:netty-transport:4.1.142.Final")
     compileOnly("net.md-5:bungeecord-api:1.21-R0.3")
     compileOnly("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")
     annotationProcessor("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")

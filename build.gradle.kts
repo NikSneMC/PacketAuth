@@ -7,7 +7,7 @@ plugins {
     id("net.fabricmc.fabric-loom") apply false
 }
 
-val fabricLoaderVersion = "0.20.0"
+val fabricLoaderVersion = "0.20.1"
 
 extra["fabricLoaderVersion"] = fabricLoaderVersion
 
@@ -112,7 +112,7 @@ configure(adapterProjects) {
 
     dependencies {
         add("implementation", project(":common:server"))
-        add("compileOnly", "org.jetbrains:annotations:24.0.0")
+        add("compileOnly", "org.jetbrains:annotations:26.1.0")
         add("minecraft", "com.mojang:minecraft:$minecraftVersion")
 
         if (obfuscated) {

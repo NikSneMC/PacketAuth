@@ -1,8 +1,12 @@
 package ru.niksne.packetauth.login;
 
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import ru.niksne.packetauth.Channel;
 import ru.niksne.packetauth.keys.ClientAuthentication;
 import ru.niksne.packetauth.keys.IniKeyRegistry;
@@ -16,7 +20,8 @@ import ru.niksne.packetauth.storage.database.DatabaseManager;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
-import java.util.UUID;
+import java.time.Duration;
+import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -24,53 +29,87 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class StorageParityTest {
     @TempDir
     Path directory;
 
+    @Test
+    void fileAuthorization() throws Exception {
+        verifyAuthorization("file", null, 0, null);
+    }
+
+    @Tag("database")
     @ParameterizedTest
-    @ValueSource(strings = {"file", "mariadb", "postgresql", "mysql"})
-    void sameAuthorizationRulesAcrossBackends(String mode) throws Exception {
+    @ValueSource(strings = {"mariadb", "postgresql", "mysql"})
+    void databaseAuthorization(String mode) throws Exception {
+        String image = switch (mode) {
+            case "mariadb" -> "mariadb:latest";
+            case "postgresql" -> "postgres:latest";
+            case "mysql" -> "mysql:8.4";
+            default -> throw new IllegalArgumentException(mode);
+        };
+        String prefix = switch (mode) {
+            case "mariadb" -> "MARIADB";
+            case "postgresql" -> "POSTGRES";
+            case "mysql" -> "MYSQL";
+            default -> throw new IllegalArgumentException(mode);
+        };
+        int port = mode.equals("postgresql") ? 5432 : 3306;
+        String readiness = switch (mode) {
+            case "mariadb" -> "mariadb --host=127.0.0.1 --user=packetauth --password=packetauth --execute='SELECT 1'";
+            case "postgresql" -> "pg_isready --host=127.0.0.1 --username=packetauth --dbname=packetauth";
+            case "mysql" -> "mysql --host=127.0.0.1 --user=packetauth --password=packetauth --execute='SELECT 1'";
+            default -> throw new IllegalArgumentException(mode);
+        };
+
+        try (var database = new GenericContainer<>(image)
+            .withEnv(prefix + (mode.equals("postgresql") ? "_DB" : "_DATABASE"), "packetauth")
+            .withEnv(prefix + "_USER", "packetauth")
+            .withEnv(prefix + "_PASSWORD", "packetauth")
+            .withExposedPorts(port)
+            .waitingFor(Wait.forSuccessfulCommand(readiness).withStartupTimeout(Duration.ofMinutes(2)))) {
+            if (!mode.equals("postgresql")) {
+                database.withEnv(prefix + "_RANDOM_ROOT_PASSWORD", "yes");
+            }
+            database.start();
+            Path ca = null;
+            if (mode.equals("mysql")) {
+                ca = directory.resolve("mysql-ca.pem");
+                database.copyFileFromContainer("/var/lib/mysql/ca.pem", ca.toString());
+            }
+            verifyAuthorization(mode, database.getHost(), database.getMappedPort(port), ca);
+        }
+    }
+
+    private void verifyAuthorization(String mode, String host, int port, Path ca) throws Exception {
         boolean fileStorage = mode.equals("file");
-        String port = System.getenv("PACKETAUTH_TEST_" + mode.toUpperCase(java.util.Locale.ROOT) + "_PORT");
-        assumeTrue(fileStorage || port != null, "Set the database test port to run this backend");
-        String password = System.getenv().getOrDefault("PACKETAUTH_TEST_DB_PASSWORD", "");
-        String suffix = UUID.randomUUID().toString().replace("-", "");
-        String keysTable = "keys_" + suffix;
-        String blocksTable = "blocks_" + suffix;
         boolean mysql = mode.equals("mysql");
-        String url = String.format("jdbc:%s://127.0.0.1:%s/packetauth", mysql ? "mariadb" : mode, port);
-        var connectionOptions = new java.util.Properties();
+        String url = String.format("jdbc:%s://%s:%d/packetauth", mysql ? "mariadb" : mode, host, port);
+        var connectionOptions = new Properties();
         connectionOptions.setProperty("user", "packetauth");
-        connectionOptions.setProperty("password", password);
+        connectionOptions.setProperty("password", "packetauth");
         Path config = directory.resolve("config.ini");
         Files.writeString(config, """
             [key_enrollment]
             first_login = true
             [profile_blocking]
             enabled = true
-            table_name = %s
-            """.formatted(blocksTable));
+            """);
         if (!fileStorage) {
             Files.writeString(config, """
                 [storage]
                 mode = %s
-                host = 127.0.0.1
+                host = %s
                 port = %s
                 database_name = packetauth
                 user = packetauth
-                password = %s
-                keys_table = %s
-                """.formatted(mode, port, password, keysTable), java.nio.file.StandardOpenOption.APPEND);
+                password = packetauth
+                """.formatted(mode, host, port), java.nio.file.StandardOpenOption.APPEND);
         }
         if (mysql) {
-            String ca = System.getenv("PACKETAUTH_TEST_MYSQL_CA");
-            assertNotNull(ca, "Set PACKETAUTH_TEST_MYSQL_CA when testing MySQL");
-            assertTrue(Files.isRegularFile(Path.of(ca)), "MySQL CA certificate is missing");
             connectionOptions.setProperty("sslMode", "verify-ca");
-            connectionOptions.setProperty("serverSslCert", ca);
+            connectionOptions.setProperty("serverSslCert", ca.toString());
             Files.writeString(config, """
                 [storage.connection_properties]
                 sslMode = verify-ca
@@ -80,57 +119,47 @@ class StorageParityTest {
         ManagerWrapper.init(directory);
         KeyRegistry firstRegistry = ManagerWrapper.getKeyRegistry();
         var storage = ManagerWrapper.getConfigStorage().storage;
-        KeyRegistry secondRegistry = fileStorage ? new IniKeyRegistry(directory) : new DatabaseManager(storage, blocksTable);
+        KeyRegistry secondRegistry = fileStorage ? new IniKeyRegistry(directory) : new DatabaseManager(storage, "packetauth_blocks");
 
-        try {
-            var first = new ClientAuthentication(directory.resolve("client-one"));
-            var second = new ClientAuthentication(directory.resolve("client-two"));
-            String firstKey = first.begin("localhost").hello().publicKey();
-            String secondKey = second.begin("localhost").hello().publicKey();
-            firstRegistry.profileFor(firstKey);
-            secondRegistry.profileFor(secondKey);
-            assertFalse(firstRegistry.enrollFirst("Alice", firstKey, () -> false));
-            assertNull(secondRegistry.profileFor(firstKey));
-            raceEnrollment(firstRegistry, secondRegistry, firstKey, secondKey);
+        var first = new ClientAuthentication(directory.resolve("client-one"));
+        var second = new ClientAuthentication(directory.resolve("client-two"));
+        String firstKey = first.begin("localhost").hello().publicKey();
+        String secondKey = second.begin("localhost").hello().publicKey();
+        firstRegistry.profileFor(firstKey);
+        secondRegistry.profileFor(secondKey);
+        assertFalse(firstRegistry.enrollFirst("Alice", firstKey, () -> false));
+        assertNull(secondRegistry.profileFor(firstKey));
+        raceEnrollment(firstRegistry, secondRegistry, firstKey, secondKey);
 
-            ManagerWrapper.init(directory);
-            var flow = new LoginFlow();
-            boolean firstWon = "Alice".equals(ManagerWrapper.getKeyRegistry().profileFor(firstKey));
-            var authorized = firstWon ? first : second;
-            var unauthorized = firstWon ? second : first;
-            assertInstanceOf(LoginCheckerAction.Pass.class, login(flow, authorized, "Alice"));
-            var rejected = assertInstanceOf(LoginCheckerAction.Kick.class, login(flow, unauthorized, "Alice"));
-            assertEquals(ManagerWrapper.getKickSettings().authorizationFailed(), rejected.message());
+        ManagerWrapper.init(directory);
+        var flow = new LoginFlow();
+        boolean firstWon = "Alice".equals(ManagerWrapper.getKeyRegistry().profileFor(firstKey));
+        var authorized = firstWon ? first : second;
+        var unauthorized = firstWon ? second : first;
+        assertInstanceOf(LoginCheckerAction.Pass.class, login(flow, authorized, "Alice"));
+        var rejected = assertInstanceOf(LoginCheckerAction.Kick.class, login(flow, unauthorized, "Alice"));
+        assertEquals(ManagerWrapper.getKickSettings().authorizationFailed(), rejected.message());
 
-            if (fileStorage) {
-                Files.writeString(directory.resolve("blocked-profiles.ini"), "[profiles]\nALICE = Test block\n");
-            } else {
-                try (var connection = DriverManager.getConnection(url, connectionOptions);
-                     var insert = connection.prepareStatement("INSERT INTO " + blocksTable + " (name, reason) VALUES (?, ?)")) {
-                    if (mysql) {
-                        assertEquals("MySQL", connection.getMetaData().getDatabaseProductName());
-                        try (var statement = connection.createStatement();
-                             var tls = statement.executeQuery("SHOW STATUS LIKE 'Ssl_cipher'")) {
-                            assertTrue(tls.next());
-                            assertFalse(tls.getString(2).isBlank(), "Expected an encrypted MySQL connection");
-                        }
+        if (fileStorage) {
+            Files.writeString(directory.resolve("blocked-profiles.ini"), "[profiles]\nALICE = Test block\n");
+        } else {
+            try (var connection = DriverManager.getConnection(url, connectionOptions);
+                 var insert = connection.prepareStatement("INSERT INTO packetauth_blocks (name, reason) VALUES (?, ?)")) {
+                if (mysql) {
+                    assertEquals("MySQL", connection.getMetaData().getDatabaseProductName());
+                    try (var statement = connection.createStatement();
+                         var tls = statement.executeQuery("SHOW STATUS LIKE 'Ssl_cipher'")) {
+                        assertTrue(tls.next());
+                        assertFalse(tls.getString(2).isBlank(), "Expected an encrypted MySQL connection");
                     }
-                    insert.setString(1, "ALICE");
-                    insert.setString(2, "Test block");
-                    assertEquals(1, insert.executeUpdate());
                 }
-            }
-            var blocked = assertInstanceOf(LoginCheckerAction.Kick.class, login(flow, authorized, "Alice"));
-            assertEquals(ManagerWrapper.getKickSettings().blockedProfile("Alice", "Test block"), blocked.message());
-        } finally {
-            if (!fileStorage) {
-                try (var connection = DriverManager.getConnection(url, connectionOptions);
-                     var statement = connection.createStatement()) {
-                    statement.execute("DROP TABLE IF EXISTS " + keysTable);
-                    statement.execute("DROP TABLE IF EXISTS " + blocksTable);
-                }
+                insert.setString(1, "ALICE");
+                insert.setString(2, "Test block");
+                assertEquals(1, insert.executeUpdate());
             }
         }
+        var blocked = assertInstanceOf(LoginCheckerAction.Kick.class, login(flow, authorized, "Alice"));
+        assertEquals(ManagerWrapper.getKickSettings().blockedProfile("Alice", "Test block"), blocked.message());
     }
 
     private static void raceEnrollment(KeyRegistry first, KeyRegistry second, String firstKey, String secondKey)
